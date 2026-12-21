@@ -53,37 +53,33 @@
 
 /* ----- Controls (bottom left): same island, same 38px buttons ----- */
 
+/* The container is an island (same inset, gap, border and radius as .island in index.css).
+   The buttons get the shared button style from index.css; only React Flow's own overrides are reset here. */
 .react-flow__controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--island-gap);
+  padding: var(--island-pad);
   background-color: var(--island-bg);
   border: 1px solid var(--island-border);
   border-radius: var(--island-radius);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .react-flow__controls-button {
-  width: var(--island-btn-size);
-  height: var(--island-btn-size);
-  padding: 0;
   box-sizing: border-box;
   border: 0;
   border-bottom: 0;
+  background-color: transparent;
 }
 
+/* React Flow's own icons are SVGs; size them like our 16px icon-font glyphs. */
 .react-flow__controls-button svg {
   width: 14px;
   height: 14px;
   max-width: 14px;
   max-height: 14px;
   fill: currentColor;
-}
-
-.react-flow__controls-button > i {
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.react-flow__controls-button:disabled {
-  opacity: 0.4;
 }
 
 /* Order inside the controls island (top to bottom): lock, fit, zoom out, zoom in, undo, redo, new node. */
@@ -119,12 +115,16 @@
   width: 280px;
 }
 
-.island-panel-header {
-  display: flex;
-  align-items: center;
+/* The whole header bar is one button that expands and collapses the panel. */
+.island-btn.island-panel-header {
+  width: 100%;
   justify-content: space-between;
-  padding-left: 0.75rem;
+  padding: 0 0.75rem;
   font-weight: 600;
+}
+
+.island-panel-header .grip {
+  letter-spacing: 0.1em;
 }
 
 .island-panel-body {

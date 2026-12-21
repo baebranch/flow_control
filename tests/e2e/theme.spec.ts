@@ -46,10 +46,24 @@ test('every island follows the colour mode and all island buttons are 38px', asy
     expect(heights.length).toBeGreaterThan(10);
     expect(new Set(heights)).toEqual(new Set([38]));
 
-    // The side panel uses its full width: the collapse button sits at the right edge.
+    // One button style: the controls (bottom left) and toolbar (top left) buttons have the same rounded corners.
+    const radius = (selector: string) => page.locator(selector).first().evaluate((el) => (globalThis as any).getComputedStyle(el).borderRadius);
+    const toolbarRadius = await radius('.designer-toolbar .island-btn');
+    expect(toolbarRadius).not.toBe('0px');
+    expect(await radius('.react-flow__controls-button')).toBe(toolbarRadius);
+    expect(await radius('.island-panel-header')).toBe(toolbarRadius);
+
+    // The whole header bar is the button: it fills the panel, shows the dots, and toggles the body.
+    const header = page.getByRole('button', { name: 'Details panel' });
+    await expect(header).toContainText(': : :');
     const panel = (await page.locator('.island-panel').boundingBox())!;
-    const toggle = (await page.getByRole('button', { name: 'Collapse panel' }).boundingBox())!;
-    expect(panel.x + panel.width - (toggle.x + toggle.width)).toBeLessThan(4);
+    const bar = (await header.boundingBox())!;
+    expect(panel.width - bar.width).toBeLessThan(10); // only the island's own inset and border
+    await expect(page.locator('.island-panel-body')).toBeVisible();
+    await header.click({ position: { x: bar.width / 2, y: bar.height / 2 } }); // middle of the bar, away from both icons
+    await expect(page.locator('.island-panel-body')).toBeHidden();
+    await header.click({ position: { x: 20, y: bar.height / 2 } }); // on the dots
+    await expect(page.locator('.island-panel-body')).toBeVisible();
   } finally {
     await app.close();
   }

@@ -210,19 +210,17 @@ export default function Designer() {
 
         <Panel position="top-right">
           <div className="island island-panel">
-            <div className="island-panel-header">
-              <span>{selectedEdge ? 'Edge' : selectedNode ? 'Node' : 'Flow'}</span>
-              <button
-                type="button"
-                className="island-btn icon"
-                aria-expanded={panelOpen}
-                aria-label={panelOpen ? 'Collapse panel' : 'Expand panel'}
-                title={panelOpen ? 'Collapse' : 'Expand'}
-                onClick={() => setPanelOpen((v) => !v)}
-              >
-                <i className={`bi ${panelOpen ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true"></i>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="island-btn island-panel-header"
+              aria-expanded={panelOpen}
+              aria-label="Details panel"
+              title={panelOpen ? 'Collapse details' : 'Expand details'}
+              onClick={() => setPanelOpen((v) => !v)}
+            >
+              <b className="grip" aria-hidden="true">: : :</b>
+              <i className={`bi ${panelOpen ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true"></i>
+            </button>
             {panelOpen && (
               <div className="island-panel-body">
                 {selectedEdge ? (
