@@ -5,11 +5,18 @@
   "description": "Design, architect and visualize systems and processes as nested flows.",
   "type": "module",
   "main": "./out/main/index.js",
-  "license": "MIT",
-  "author": "Flow Control",
-  "homepage": "https://github.com/flow-control/flow-control",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Brian Branch",
+  "homepage": "https://github.com/baebranch/flow_control#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baebranch/flow_control.git"
+  },
+  "bugs": {
+    "url": "https://github.com/baebranch/flow_control/issues"
+  },
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "electron-vite dev",
@@ -21,7 +28,9 @@
     "test:e2e": "npm run build && playwright test",
     "package": "npm run build && electron-builder --publish never",
     "package:win": "npm run build && electron-builder --win --publish never",
-    "package:linux": "npm run build && electron-builder --linux --publish never"
+    "package:linux": "npm run build && electron-builder --linux --publish never",
+    "release:notes": "node scripts/release-notes.ts",
+    "docs:screenshots": "npm run build && playwright test -c playwright.docs.config.ts"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",
@@ -102,7 +111,7 @@
       "icon": "resources/icons/icon.png"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portable.${ext}"
+      "artifactName": "Flow-Control-${version}-win-x64-portable.${ext}"
     },
     "linux": {
       "target": [
@@ -115,7 +124,8 @@
       ],
       "icon": "resources/icons/icon.png",
       "category": "Office",
-      "maintainer": "Flow Control"
+      "maintainer": "Brian Branch",
+      "artifactName": "Flow-Control-${version}-linux-x64.${ext}"
     }
   }
 }

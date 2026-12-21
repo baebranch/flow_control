@@ -1,17 +1,25 @@
-name: CI
+name: Build and release
 
+# Every push to main and every pull request is built and tested on Windows and Linux.
+# A push to main also publishes a GitHub release when package.json has a version that has
+# no tag yet (see the "release" job). Bumping the version is how a release is requested.
 on:
   push:
-    branches: [main, electron-migration]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# New pushes cancel older runs of the same branch or PR, but never a run on main, which may be releasing.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build:
-    name: ${{ matrix.os }}
+    name: Build and test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -102,9 +110,96 @@ jobs:
             release/*.exe
             release/*.AppImage
           if-no-files-found: error
+          retention-days: 14
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: test-results-${{ runner.os }}
           path: test-results/
+
+  # Runs only on pushes to main, and only after both builds passed.
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag and the release
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Work out whether this version still needs a release
+        id: version
+        run: |
+          VERSION=$(jq -r .version package.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No release::v$VERSION already exists. Bump the version in package.json to publish a new release."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            if [[ "$VERSION" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          fi
+
+      # Fails the job (and so the release) when CHANGELOG.md has no section for this version.
+      - name: Release notes from CHANGELOG.md
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          node scripts/release-notes.ts "${{ steps.version.outputs.version }}" > release-notes.md
+          PREVIOUS=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>/dev/null || true)
+          {
+            echo
+            echo "---"
+            echo "**Downloads:** \`Flow-Control-${{ steps.version.outputs.version }}-win-x64-portable.exe\` (Windows, no installer) and \`Flow-Control-${{ steps.version.outputs.version }}-linux-x64.AppImage\` (Linux, \`chmod +x\` first). Check them against \`SHA256SUMS.txt\`. The Windows build is not code-signed, so SmartScreen may warn on first run."
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full changelog:** https://github.com/${{ github.repository }}/compare/$PREVIOUS...v${{ steps.version.outputs.version }}"
+            fi
+          } >> release-notes.md
+          cat release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Download the builds
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: flow-control-*
+          path: dist
+          merge-multiple: true
+
+      - name: Assemble the release files
+        if: steps.version.outputs.publish == 'true'
+        working-directory: dist
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          # Fail loudly if a platform's file is missing or misnamed instead of publishing half a release.
+          test -f "Flow-Control-$VERSION-win-x64-portable.exe"
+          test -f "Flow-Control-$VERSION-linux-x64.AppImage"
+          sha256sum Flow-Control-* > SHA256SUMS.txt
+          ls -l
+          cat SHA256SUMS.txt
+
+      - name: Publish the GitHub release
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          FLAGS=()
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+          gh release create "v$VERSION" dist/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Flow Control $VERSION" \
+            --notes-file release-notes.md \
+            "${FLAGS[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -113,6 +113,8 @@
   flex-direction: column;
   align-items: stretch;
   width: 280px;
+  /* No gap: the collapsed body is a zero-height child, and a gap would add extra space below the header. */
+  gap: 0;
 }
 
 /* The whole header bar is one button that expands and collapses the panel. */
@@ -167,7 +169,6 @@
 
 .island-panel-body {
   padding: 0.25rem 0.75rem 0.75rem;
-  border-top: 1px solid var(--island-border);
   font-size: 0.875rem;
 }
 

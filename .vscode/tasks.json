@@ -5,7 +5,7 @@
   "tasks": [
     {
       "label": "Package Windows portable exe",
-      "detail": "Builds and writes release\\Flow Control-<version>-portable.exe",
+      "detail": "Builds and writes release\\Flow-Control-<version>-win-x64-portable.exe",
       "type": "npm",
       "script": "package:win",
       "group": "build",

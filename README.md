@@ -1,38 +1,82 @@
 # Flow Control
 
-A desktop app for designing, architecting and visualizing the systems and processes of a business as nested flow diagrams. Built with Electron, React and [React Flow](https://reactflow.dev).
+[![Build](https://github.com/baebranch/flow_control/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baebranch/flow_control/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/baebranch/flow_control)](https://github.com/baebranch/flow_control/releases/latest)
+[![License: personal use](https://img.shields.io/badge/license-personal%20use-blue)](LICENSE)
 
-- Each project is one `.flow` file (an SQLite database). Open several projects at once, each in its own window.
-- Subflow nodes open nested flows, with breadcrumbs and recursive delete.
-- Undo/redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z) covers every change, including changes made by AI clients.
-- Tray icon with recent projects and MCP controls.
-- Built-in MCP server so AI clients (Kiro, Claude Desktop and others) can read and edit open flows.
+A desktop app for designing, architecting and visualizing systems and processes as nested flow diagrams. Every box can open its own flow, so a diagram can go from the big picture down to the detail without getting crowded. AI clients can read and edit your diagrams through a built-in [MCP](https://modelcontextprotocol.io) server.
 
-## Download and run
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img alt="A flow of an order fulfilment process with a node selected and the details panel open" src="docs/images/overview-light.png">
+</picture>
 
-Builds are single files:
+## Features
+
+- **Nested flows.** A *SubFlow* node opens its own flow. Breadcrumbs take you back up.
+- **One file per project.** A project is a single `.flow` file (an SQLite database) that you can keep anywhere, for example in a synced folder.
+- **Several projects at once**, each in its own window. Window positions and the last flow you viewed are remembered.
+- **Undo and redo** for every change, including changes made by AI clients.
+- **Six node types**, labelled edges in four styles, nested nodes, auto layout.
+- **Light and dark themes** that follow your operating system.
+- **Tray icon** with recent projects and MCP controls.
+- **MCP server** so Kiro, Claude Desktop and other AI clients can read and edit open flows. Off until you turn it on.
+- **Private by default.** No account, no cloud, no telemetry. Everything stays on your machine.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/nested-dark.png">
+  <img alt="The Fulfilment subflow, one level down, with a breadcrumb showing where you are" src="docs/images/nested-light.png">
+</picture>
+
+## Download
+
+Get the latest build from the [Releases page](https://github.com/baebranch/flow_control/releases/latest). Each release is two single files and a checksum list:
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows x64 | `Flow Control-<version>-portable.exe` | No installer. Double-click to run. |
-| Linux x64 | `Flow Control-<version>-linux-x86_64.AppImage` | `chmod +x` and run. Some distributions need FUSE 2 (`libfuse2`). |
+| Windows (x64) | `Flow-Control-<version>-win-x64-portable.exe` | No installer. Double-click to run. |
+| Linux (x64) | `Flow-Control-<version>-linux-x64.AppImage` | `chmod +x` the file, then run it. |
+| Both | `SHA256SUMS.txt` | Compare with `sha256sum -c SHA256SUMS.txt` (Linux) or `Get-FileHash` (Windows). |
 
-The portable builds cannot register the `.flow` file type. Use **Open…** in the app, "Open with…", or drop a `.flow` file onto the executable.
+**Windows.** The `.exe` is not code-signed, so SmartScreen may show "Windows protected your PC" the first time. Choose *More info*, then *Run anyway*. The portable build unpacks itself to a temporary folder each time it starts, so launch can take around ten seconds. Your data is never kept in that folder.
 
-### Where data is stored
+**Linux.** AppImages need FUSE 2 (`libfuse2`, or `libfuse2t64` on recent Ubuntu). Flow Control keeps Chromium's sandbox on. On Ubuntu 24.04 and later, AppArmor restricts unprivileged user namespaces, which the sandbox needs; if the app exits at start-up with a sandbox error, you can allow them with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (this relaxes a system-wide setting until the next reboot). The system tray needs a desktop that supports StatusNotifier icons (KDE, XFCE and most others; GNOME needs an extension). Without a tray, closing the last window quits the app.
+
+**File association.** Portable builds cannot register the `.flow` file type. Open files with **Open…** in the app, with *Open with…*, or by dropping a `.flow` file onto the executable.
+
+Previous release: [v0.1.0](https://github.com/baebranch/flow_control/releases/tag/v0.1.0) was the Python version. Its data is not migrated.
+
+## Using Flow Control
+
+1. **Create a project.** Choose **New project** in the picker. It is saved in your project library. Use **Create as…** to pick a folder yourself.
+2. **Add nodes.** Use the last button in the controls at the bottom left. Choose a type, fill in its fields, and it appears in the middle of the view.
+3. **Connect them.** Drag from a handle (a dot on a node's edge) to a handle on another node. Drag an end of an edge to reconnect it, or drop it on empty canvas to delete it.
+4. **Go deeper.** Create a *SubFlow* node and press **Open** on it. The title of the node is the name of its flow.
+5. **Edit.** Select a node for **Edit**, **Delete** and **Nested node** actions, or select an edge to give it a label or change its style. The details panel at the top right also holds auto layout and the style for new edges.
+6. **Undo mistakes** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> and redo with <kbd>Ctrl</kbd>+<kbd>Y</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). <kbd>Delete</kbd> removes the selection.
+
+| Node | Fields | Use it for |
+|---|---|---|
+| Card | title, body | A described step, system or actor. |
+| Source | title, body | A starting point: only has outgoing handles. |
+| Input / Output | label | A flow's entry and exit. |
+| Default | label | A plain step. |
+| SubFlow | title, body | A box that opens its own flow. |
+
+### Where your data is stored
 
 | What | Windows | Linux |
 |---|---|---|
-| Settings, recent projects, window positions (`settings.json`) | `%APPDATA%\Flow Control` | `~/.config/Flow Control` |
-| Default project library (`projects/*.flow`) | `%APPDATA%\Flow Control\projects` | `~/.config/Flow Control/projects` |
-| Logs | `%APPDATA%\Flow Control\logs` | `~/.config/Flow Control/logs` |
+| Settings, recent projects, window positions | `%APPDATA%\Flow Control\settings.json` | `~/.config/Flow Control/settings.json` |
+| Project library | `%APPDATA%\Flow Control\projects\` | `~/.config/Flow Control/projects/` |
+| Logs | `%APPDATA%\Flow Control\logs\` | `~/.config/Flow Control/logs/` |
 
-Projects can live anywhere (for example a synced folder): use **Create as…** or **Save as…**. Development builds use a separate `Flow Control-dev` directory. Set `FLOW_CONTROL_DATA_DIR` to use another directory entirely.
+Projects you create with **Create as…** or **Save as…** live wherever you put them. Back up a project by copying its `.flow` file. Set `FLOW_CONTROL_DATA_DIR` to use a different data folder.
 
 ## Connect an AI client (MCP)
 
-1. Open **Settings** (gear button, tray menu, or Ctrl+,) and turn on **Enable MCP server**. It is off by default and only runs while the app runs.
-2. Click **Copy mcp.json snippet** and paste it into your client's MCP config. For Kiro that is `.kiro/settings/mcp.json` in a workspace or `~/.kiro/settings/mcp.json`:
+1. Open **Settings** (the gear button, or the tray menu) and turn on **Enable MCP server**. It only runs while the app runs.
+2. Choose **Copy mcp.json snippet** and paste it into your client's MCP settings. For Kiro that is `.kiro/settings/mcp.json` in a workspace, or `~/.kiro/settings/mcp.json` for all workspaces:
 
 ```json
 {
@@ -44,7 +88,7 @@ Projects can live anywhere (for example a synced folder): use **Create as…** o
 }
 ```
 
-With **Require a bearer token** on, the snippet includes the header:
+With **Require a bearer token** turned on, the snippet also carries the token:
 
 ```json
 {
@@ -57,31 +101,32 @@ With **Require a bearer token** on, the snippet includes the header:
 }
 ```
 
-Clients that only support the older HTTP+SSE transport can use `http://127.0.0.1:47615/sse`. Claude Desktop and other clients that only launch local commands can connect through a bridge such as `npx mcp-remote http://127.0.0.1:47615/mcp`.
+Clients that only speak the older HTTP+SSE transport can use `http://127.0.0.1:47615/sse`. Clients that can only launch local commands, such as some versions of Claude Desktop, can use a bridge: `npx mcp-remote http://127.0.0.1:47615/mcp`. The port can be changed in Settings; if it is taken, Settings shows an error instead of picking another one.
 
-Tools: `list_projects`, `open_project`, `create_project`, `list_flows`, `get_flow`, `describe_flow` (Mermaid or outline), `search`, `list_node_types`, `create_node`, `update_node`, `move_node`, `delete_node`, `connect_nodes`, `update_edge`, `delete_edge`, `create_subflow`, `apply_layout`, `undo`, `redo`. Flows are also available as read-only resources at `flow://<projectId>/<flowId>`.
+**Tools:** `list_projects`, `open_project`, `create_project`, `list_flows`, `get_flow`, `describe_flow` (Mermaid or a text outline), `search`, `list_node_types`, `create_node`, `update_node`, `move_node`, `delete_node`, `connect_nodes`, `update_edge`, `delete_edge`, `create_subflow`, `apply_layout`, `undo`, `redo`. Flows are also exposed as read-only resources at `flow://<projectId>/<flowId>`.
 
-Tools act on the project in the focused window, or the only open project, unless they get a `projectId`. AI edits apply immediately, briefly highlight the changed nodes, and can be undone like any other edit. Tools carry `readOnlyHint`/`destructiveHint` annotations so your client's permission settings can decide what needs approval.
+Tools work on the project in the focused window, or the only open project, unless you pass a `projectId`. Edits apply immediately, briefly highlight the nodes they changed, and can be undone like any of your own edits. Tools carry read-only and destructive hints, so your client's permission settings decide what needs approval.
 
-**Security.** The server listens on `127.0.0.1` only. Requests with a non-loopback `Host` or with a browser `Origin` header are rejected, so web pages cannot reach it. With the token off, any program running on this computer can use the server while it is enabled; turn the token on if that matters on your machine.
+**Security.** The server listens on `127.0.0.1` only. Requests with a non-loopback `Host`, or with a browser `Origin` header, are always rejected, so a web page in your browser cannot reach it even when no token is set. With the token off, any program on your computer can use the server while it is enabled. Turn the token on if that matters to you.
 
-## Development
+## Build from source
 
-Requirements: Node.js 22.13 or newer (24 recommended). No Python.
+You need Node.js 22.18 or newer (24 recommended). No other tools.
 
 ```bash
 npm install
-npm run dev          # Electron with hot reload
+npm run dev            # the app with hot reload
 npm run lint
 npm run typecheck
-npm test             # unit, IPC, MCP and renderer tests (Vitest)
-npm run test:e2e     # builds, then runs Playwright against Electron
-npm run package      # release/ : portable .exe on Windows, AppImage on Linux
+npm test               # unit, IPC, MCP and renderer tests (Vitest)
+npm run test:e2e       # builds, then drives the app with Playwright
+npm run package        # writes release/: the .exe on Windows, the AppImage on Linux
 ```
 
-The AppImage must be built on Linux. CI (`.github/workflows/ci.yml`) builds and smoke-tests both artifacts on `windows-latest` and `ubuntu-latest`.
+Each platform builds its own package: the AppImage needs Linux. CI does this on every push, see below.
 
-### Layout
+<details>
+<summary>Project layout</summary>
 
 ```
 src/main/        Electron main process
@@ -91,20 +136,34 @@ src/main/        Electron main process
   ipc.ts         window.flow handlers (sender checks, zod validation)
   index.ts       lifecycle, windows, tray, single-instance lock
 src/preload/     contextBridge API (sandboxed)
-src/shared/      types, zod schemas, node/edge type registry, API contract
+src/shared/      types, zod schemas, node and edge type registry, API contract
 src/renderer/    React UI (project picker, designer)
-tests/           main/, renderer/ (Vitest) and e2e/ (Playwright)
+tests/           main/ and renderer/ (Vitest), e2e/ (Playwright), docs/ (README screenshots)
+scripts/         release notes, MCP smoke test
 ```
 
-### Adding a node type
+**Adding a node type:** add it to `NODE_TYPES` in `src/shared/registry.ts` (fields, label field, handle ids), then add a component in `src/renderer/src/custom/` and register it in `nodeTypes` in `designer.tsx`. The registry feeds the forms, the validation and the MCP `list_node_types` tool.
 
-1. Add it to `NODE_TYPES` in `src/shared/registry.ts` (fields, label field, handle ids).
-2. Add a component in `src/renderer/src/custom/` and register it in `nodeTypes` in `designer.tsx`.
+</details>
 
-The registry feeds the node forms, validation, and the MCP `list_node_types` tool.
+## Releasing
 
-## Resources
+Releases are automatic. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request. It lints, type-checks and tests, packages the app on Windows and on Linux, and smoke-tests the packaged files. After a push or merge to `main`, once both builds have passed, it publishes a GitHub release **if `package.json` has a version that has no tag yet**.
 
-- [React Flow docs](https://reactflow.dev)
-- [Model Context Protocol](https://modelcontextprotocol.io)
-- [Electron security checklist](https://www.electronjs.org/docs/latest/tutorial/security)
+To release:
+
+1. Choose the next version ([semver](https://semver.org)) and set it in `package.json` (`npm version <x.y.z> --no-git-tag-version` also updates `package-lock.json`).
+2. In [`CHANGELOG.md`](CHANGELOG.md), rename `[Unreleased]` to `[x.y.z] - YYYY-MM-DD`, add a fresh empty `[Unreleased]` above it, and update the link references at the bottom. Preview the release notes with `npm run release:notes`.
+3. Merge to `main`.
+
+The workflow then tags `vx.y.z`, creates the release titled "Flow Control x.y.z" with the matching changelog section as its notes, and attaches the Windows `.exe`, the Linux AppImage and `SHA256SUMS.txt`. A version with a hyphen, such as `0.3.0-beta.1`, is published as a pre-release. A push to `main` that does not change the version builds and tests but publishes nothing. If the changelog has no entry for a new version, the release job fails instead of publishing without notes.
+
+The README screenshots come from the real app: run `npm run docs:screenshots` to regenerate `docs/images/` after a UI change.
+
+## License
+
+Flow Control is free for **personal use only**. Commercial use, including use by organizations, is not permitted. See [LICENSE](LICENSE), or contact baebranch@outlook.com for anything else.
+
+## Built with
+
+[Electron](https://www.electronjs.org), [React](https://react.dev), [React Flow](https://reactflow.dev), [Bootstrap](https://getbootstrap.com), the [Model Context Protocol SDK](https://github.com/modelcontextprotocol/typescript-sdk), and Node's built-in SQLite.

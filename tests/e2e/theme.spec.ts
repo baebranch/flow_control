@@ -33,6 +33,8 @@ test('every island follows the colour mode and all island buttons are 38px', asy
       for (const selector of [...ISLANDS, '.react-flow__node-toolbar .island']) {
         expect(await background(page, selector), `${selector} in ${mode}`).toBe(expected[mode]);
       }
+      // Nodes are white in both modes, so their text is dark in both (it was unreadable in dark mode).
+      expect(await color(page, '.react-flow__node-card .card-body'), `node text in ${mode}`).toBe('rgb(33, 37, 41)');
       // Button text uses the island foreground in both places.
       const fg = await color(page, '.designer-toolbar .island-btn');
       expect(await color(page, '.react-flow__controls-button')).toBe(fg);
@@ -69,6 +71,16 @@ test('every island follows the colour mode and all island buttons are 38px', asy
     await header.click({ position: { x: bar.width / 2, y: bar.height / 2 } }); // middle of the bar, away from both icons
     await expect(page.locator('.island-panel-body')).toBeHidden();
     await expect.poll(async () => (await page.locator('.island-panel').boundingBox())!.height).toBeLessThan(openHeight / 2);
+    // Collapsed: the header has the same space on all four sides (the island's border plus inset).
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    await expect
+      .poll(async () => {
+        const cp = await box('.island-panel');
+        const ch = await box('.island-panel-header');
+        const sides = [ch.y - cp.y, cp.x + cp.width - (ch.x + ch.width), cp.y + cp.height - (ch.y + ch.height), ch.x - cp.x];
+        return Math.max(...sides) - Math.min(...sides);
+      })
+      .toBeLessThanOrEqual(1);
     await header.click({ position: { x: 20, y: bar.height / 2 } }); // on the dots
     await expect(page.locator('.island-panel-body')).toBeVisible();
     await expect.poll(async () => Math.round((await page.locator('.island-panel').boundingBox())!.height)).toBe(Math.round(openHeight));

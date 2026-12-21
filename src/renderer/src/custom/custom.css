@@ -13,6 +13,8 @@ div.react-flow__node.react-flow__node-source, div.react-flow__node.react-flow__n
   border: 1px solid #495057 !important;
   border-radius: 10px !important;
   background-color: rgba(255, 255, 255, 1) !important;
+  /* Nodes are white in both themes, so their text must be dark in both (dark mode makes the default text light). */
+  color: #212529 !important;
 }
 
 div.react-flow__resize-control {
