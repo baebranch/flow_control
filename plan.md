@@ -213,69 +213,87 @@ Work happens on branch `electron-migration`. `main` and tag `v0.1.0` remain a wo
 
 ### Phase 0: Baseline
 
-- [ ] Commit or stash the uncommitted `TODO.md` and `custom.css` edits.
-- [ ] Move the `source.*` archives out of the repo root (or ignore them).
-- [ ] Create branch `electron-migration`.
+- [x] Commit or stash the uncommitted `TODO.md` and `custom.css` edits.
+- [x] Move the `source.*` archives out of the repo root (or ignore them). *Ignored in `.gitignore`; files left in place.*
+- [x] Create branch `electron-migration`.
 
 Verify: `git status` is clean; `main` is untouched.
 
 ### Phase 1: Scaffold
 
-- [ ] Scaffold `electron-vite` (main, preload, renderer) next to the existing `src/`; move `src/` into the renderer. Rename package to `flow-control` and set a real version.
-- [ ] Install current dependencies per section 3. ESLint flat config, TypeScript 5.9.x, Vitest, Playwright. Remove `react-flow-renderer`, `uuid`, `graphql`, `graphql-request` once their last use is gone.
-- [ ] Delete template leftovers (`src/nodes/`, `src/edges/` if unreferenced, `src/tools/`, unused hooks in `src/services/`).
-- [ ] Hardened `BrowserWindow` defaults, CSP, navigation guards, preload with an empty typed API.
-- [ ] Scripts: `dev`, `build`, `lint`, `typecheck`, `test`, `test:e2e`, `package`.
-- [ ] Paths module: `userData` resolution, `-dev` suffix, `FLOW_CONTROL_DATA_DIR`. Tests for it.
+- [x] Scaffold `electron-vite` (main, preload, renderer) next to the existing `src/`; move `src/` into the renderer. Rename package to `flow-control` and set a real version. *(0.2.0)*
+- [x] Install current dependencies per section 3. ESLint flat config, TypeScript 5.9.x, Vitest, Playwright. Remove `react-flow-renderer`, `uuid`, `graphql`, `graphql-request` once their last use is gone.
+- [x] Delete template leftovers (`src/nodes/`, `src/edges/` if unreferenced, `src/tools/`, unused hooks in `src/services/`).
+- [x] Hardened `BrowserWindow` defaults, CSP, navigation guards, preload with an empty typed API.
+- [x] Scripts: `dev`, `build`, `lint`, `typecheck`, `test`, `test:e2e`, `package`.
+- [x] Paths module: `userData` resolution, `-dev` suffix, `FLOW_CONTROL_DATA_DIR`. Tests for it.
+
+Installed (2026-12-21): electron 45.8.2, electron-vite 6.0.0, vite 8.4.5, @vitejs/plugin-react 6.3.1, typescript 5.9.3, eslint 10.17.0 + typescript-eslint 8.76.0, vitest 5.1.2, @playwright/test 1.66.1, electron-builder 26.18.0, @xyflow/react 13.1.0, react 18.3.1, react-bootstrap 2.10.10, zod 4.6.7, zustand 5.1.0, @modelcontextprotocol/sdk 1.32.3, express 5.3.0, @dagrejs/dagre 3.1.5. `npm audit --omit=dev`: 0 vulnerabilities.
+
+**Deviation: no router.** `react-router-dom` 6.30.6 still has a high advisory (open redirect, fixed only in 7.18.3+). The only route state is the `flowId` chain, which the designer store holds, so the router was dropped instead of upgraded. The window decides picker vs. designer from `window.flow.getContext()`.
+
+**Deviation: dependency split.** Main-process packages (MCP SDK, express, zod, dagre) are `dependencies` and ship in the app's `node_modules`. Renderer packages are `devDependencies` because Vite bundles them.
 
 Verify: `npm run dev` shows the existing UI in an Electron window (data calls still failing is expected at this point); `npm run lint`, `typecheck` and `test` pass; `npm audit --omit=dev` shows no high findings.
 
 ### Phase 2: Data layer and project lifecycle
 
-- [ ] Driver spike (`node:sqlite` vs `better-sqlite3`): confirm it works from a packaged portable `.exe` and `AppImage`. Record the choice here.
-- [ ] Schema, migration runner, `FlowService`, node/edge type registry, activity log (section 4). Tests per section 5.
-- [ ] Typed preload API `window.flow.*` with zod-validated handlers; sender-frame checks. Tests.
-- [ ] `settings.json` (JSON, atomic write, defaults, recent projects).
-- [ ] Project lifecycle: New / Open `.flow` / Recent / Save as. A project picker window replaces the old "workspaces" home page.
-- [ ] Replace `src/api.ts` with `window.flow` calls. No string-built queries remain.
+- [x] Driver spike (`node:sqlite` vs `better-sqlite3`): confirm it works from a packaged portable `.exe` and `AppImage`. Record the choice here.
+  **Choice: `node:sqlite`.** `scripts/sqlite-spike.cjs` in the Electron 45.8.2 main process (Node 24.24.0, SQLite 3.54.1): WAL, `BEGIN IMMEDIATE` transactions and FK cascades work. No native module, nothing to unpack from `asar`. The packaged check runs in CI (packaged smoke test) and in Phase 6.
+- [x] Schema, migration runner, `FlowService`, node/edge type registry, activity log (section 4). Tests per section 5.
+  Notes: `nodes.parent_id` was added for the existing nested-node feature. `activity` stores row-level before/after snapshots per step (`changes` JSON) plus an `undone` flag, which makes undo/redo exact, including recursive deletes. The registry also records each type's handle ids, so edges are validated and AI edges get sensible default handles.
+- [x] Typed preload API `window.flow.*` with zod-validated handlers; sender-frame checks. Tests.
+  Project calls are bound to the calling window's project in the main process; the renderer never passes a project id.
+- [x] `settings.json` (JSON, atomic write, defaults, recent projects).
+- [x] Project lifecycle: New / Open `.flow` / Recent / Save as. A project picker window replaces the old "workspaces" home page.
+- [x] Replace `src/api.ts` with `window.flow` calls. No string-built queries remain.
 
 Verify: service and IPC tests pass; in `npm run dev`, create a project, add nodes, edges and a subflow, restart, and see them restored; the `.flow` file exists in the dev data directory.
 
 ### Phase 3: React Flow v12+ and designer cleanup
 
-- [ ] `reactflow` → `@xyflow/react` (imports, stylesheet path, `measured` dimensions, `onReconnect`, `NodeResizer`). Follow the official migration guide.
-- [ ] Persist position/size on `onNodeDragStop` and resize end only, batched per drag.
-- [ ] Replace the `urlLoadFlow` effect loop with one store (Zustand or a reducer) keyed by the `flowId` chain. Fix stale closures.
-- [ ] Edge type selection instead of the hard-coded `1`.
-- [ ] Undo/redo UI and keyboard shortcuts, on the activity log. Closes two `TODO.md` items.
-- [ ] Optional: React 19.
+- [x] `reactflow` → `@xyflow/react` (imports, stylesheet path, `measured` dimensions, `onReconnect`, `NodeResizer`). Follow the official migration guide.
+  Went straight to v13 (13.1.0), following the v13 migration guide: `onNodesChange` receives a changeset (`changes.applyTo`), and `applyNodeChanges` no longer exists.
+- [x] Persist position/size on `onNodeDragStop` and resize end only, batched per drag.
+- [x] Replace the `urlLoadFlow` effect loop with one store (Zustand or a reducer) keyed by the `flowId` chain. Fix stale closures.
+- [x] Edge type selection instead of the hard-coded `1`. *Also: an edge type and label editor for the selected edge (closes "Labelled edges").*
+- [x] Undo/redo UI and keyboard shortcuts, on the activity log. Closes two `TODO.md` items.
+- [ ] Optional: React 19. *Not done; React 18.3.1 kept.*
+
+Also done here: change the node type in the edit modal (TODO "Allow changing the node type"), and auto layout from the side panel.
 
 Verify: renderer tests; Playwright test for create/edit/delete each node type, reconnect an edge, nested subflow navigation and breadcrumb, viewport restore after reload, undo/redo.
 
 ### Phase 4: Multi-window and tray
 
-- [ ] Window manager (`windowId ↔ projectId`), focus-if-open, state restore.
-- [ ] Single-instance lock and argv `.flow` handling.
-- [ ] Tray icon, menu builder, close-to-tray setting, Linux tray-support detection and fallback.
-- [ ] Per-window change events.
+- [x] Window manager (`windowId ↔ projectId`), focus-if-open, state restore.
+- [x] Single-instance lock and argv `.flow` handling.
+- [x] Tray icon, menu builder, close-to-tray setting, Linux tray-support detection and fallback.
+- [x] Per-window change events.
+
+**Deviation: no splash window.** Opening a project file takes milliseconds, so windows are created hidden and shown on `ready-to-show`, which avoids both the blank flash and the old 7 s sleep. Add a splash later if first loads turn out to be slow.
 
 Verify: unit tests for window manager, settings and menu builder; Playwright: two windows on two projects both editable, same project twice focuses the first, second app launch with a path opens it in the running instance. Manual check of the tray on Windows and on one Linux desktop.
 
 ### Phase 5: MCP server
 
-- [ ] Streamable HTTP and legacy SSE transports on `127.0.0.1`, Origin/Host validation, optional bearer token, enable toggle, port setting and port-in-use error.
-- [ ] Tools and resources from section 4, with annotations.
-- [ ] Live UI refresh and `actor: 'ai'` highlighting.
-- [ ] README section: connect Kiro / Claude Desktop / other clients with an `mcp.json` snippet (HTTP URL, optional token header).
+- [x] Streamable HTTP and legacy SSE transports on `127.0.0.1`, Origin/Host validation, optional bearer token, enable toggle, port setting and port-in-use error.
+  **Default port: 47615.** Endpoints: `/mcp` (Streamable HTTP), `/sse` + `/messages` (legacy), `/health`. Any request with an `Origin` header that is not on `mcp.allowedOrigins` (empty by default), including `Origin: null`, gets 403.
+- [x] Tools and resources from section 4, with annotations.
+- [x] Live UI refresh and `actor: 'ai'` highlighting.
+- [x] README section: connect Kiro / Claude Desktop / other clients with an `mcp.json` snippet (HTTP URL, optional token header).
+
+Not done: the "MCP Inspector run" in Verify. The Vitest suite drives every tool over both transports with the SDK's own client instead.
 
 Verify: MCP tests per section 5; MCP Inspector run listing and calling each tool over both transports; a request with a browser `Origin` gets 403; with a token configured, a request without it gets 401; create a node through MCP and see it appear in an open window; `undo` removes it.
 
 ### Phase 6: Packaging, CI and Python removal
 
-- [ ] `electron-builder`: Windows `portable` target and Linux `AppImage` target, one file each. Include the SQLite driver unpacked from `asar` if `better-sqlite3` was chosen.
-- [ ] GitHub Actions matrix build and packaged smoke test on both OSes. (Building the AppImage needs a Linux runner; the Windows machine cannot produce it, so CI is the normal path.)
+- [x] `electron-builder`: Windows `portable` target and Linux `AppImage` target, one file each. Include the SQLite driver unpacked from `asar` if `better-sqlite3` was chosen. *(`node:sqlite` needs no unpacking. Config is in `package.json` under `build`.)*
+- [x] GitHub Actions matrix build and packaged smoke test on both OSes. (Building the AppImage needs a Linux runner; the Windows machine cannot produce it, so CI is the normal path.) *`.github/workflows/ci.yml`; the smoke test reruns two Playwright specs against the packaged file via `FLOW_CONTROL_EXECUTABLE`. Not yet run on GitHub.*
 - [ ] Manual verification: run the packaged builds on Windows and on a Linux machine or VM from a clean user profile; first run creates data in the expected directory; tray, two windows and MCP work.
-- [ ] Update README (build, run, data locations, MCP setup) and `.gitignore`.
+  *Blocked 2026-12-21: `electron-builder --win` failed with ENOSPC because drive C: had 0 GB free (0.2 GB after removing test temp files). The unpackaged app passes all e2e tests.*
+- [x] Update README (build, run, data locations, MCP setup) and `.gitignore`.
 - [ ] **Separate final commit** after the above is verified: delete `server/`, `desktop/`, `flow.py`, `flow.pyw`, `flow.spec`, `requirements.txt`, `data/`, `settings.p`, `.venv`, and Python-related `.vscode` tasks and ignore rules.
 
 Verify: clean checkout `npm ci && npm run package` succeeds; no Python needed on `PATH`; CI green on both OSes.

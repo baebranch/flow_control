@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main, electron-migration]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Ubuntu 24.04 blocks unprivileged user namespaces, which Chromium's sandbox needs.
+      # Relax it on the runner rather than disabling the sandbox in the app.
+      - name: Allow Chromium sandbox (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apt-get update
+          sudo apt-get install -y xvfb libfuse2t64 || sudo apt-get install -y xvfb libfuse2
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+
+      - name: End-to-end tests (Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:e2e
+
+      - name: End-to-end tests (Linux, xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -- npm run test:e2e
+
+      - name: Package
+        run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Packaged smoke test (Windows portable)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem release -Filter '*-portable.exe' | Select-Object -First 1
+          $env:FLOW_CONTROL_EXECUTABLE = $exe.FullName
+          npx playwright test -g "first start|MCP tool call"
+
+      - name: Packaged smoke test (Linux AppImage)
+        if: runner.os == 'Linux'
+        run: |
+          APPIMAGE=$(ls release/*.AppImage | head -n1)
+          chmod +x "$APPIMAGE"
+          export FLOW_CONTROL_EXECUTABLE="$PWD/$APPIMAGE"
+          xvfb-run --auto-servernum -- npx playwright test -g "first start|MCP tool call"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-control-${{ runner.os }}
+          path: |
+            release/*.exe
+            release/*.AppImage
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results-${{ runner.os }}
+          path: test-results/

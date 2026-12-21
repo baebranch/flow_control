@@ -7,22 +7,14 @@ Project Description
 ### Backlog
 
 - [ ] Modify the card formatting so they aren't so long on creation for cards with long content  
-- [ ] Labelled edges  
-- [ ] First data integration add google meet schedule  
-- [ ] Reflect updated node content immediately  
+- [ ] First data integration add google meet schedule (connectors write through FlowService with actor 'connector')  
 - [ ] Add temporary edges  
-- [ ] Add workspace edit function  
-- [ ] Allow changing the node type  
-- [ ] Investigate update node loop  
-- [ ] Add arrows to the edges to indicate the direction (Fix source/target drag snapping first)  
+- [ ] Add project rename/description edit in the designer (service `updateMeta` exists)  
+- [ ] Add arrows to the edges to indicate the direction (Fix source/target drag snapping first: cards have a source and a target handle at the same spot on each side)  
 
 ### Todo
 
-- [ ] Implement Undo/Redo feature  
-- [ ] Add workspace delete feature  
-- [ ] Add an activity record to facilitate undos  
-- [ ] Improve drag updating so that so many requests aren't hitting the server and the undo feature is cleaner  
-- [ ] Add ENV vars to disable dev features  
+- [ ] Add project delete from the picker (today: "Remove from list" only)  
 - [ ] Justify the text inside of a node  
 - [ ] Allow markdown in the general content, images e.g. logos in the background  
 - [ ] Increase the max height of a node  
@@ -32,6 +24,15 @@ Project Description
 
 
 ### Done ✓
+
+- [x] Labelled edges (edge label and type editor in the side panel)  
+- [x] Reflect updated node content immediately (store reloads on change events)  
+- [x] Allow changing the node type (edit modal)  
+- [x] Investigate update node loop (replaced the urlLoadFlow effect with a store)  
+- [x] Implement Undo/Redo feature (Ctrl+Z / Ctrl+Y, toolbar buttons)  
+- [x] Add an activity record to facilitate undos  
+- [x] Improve drag updating (one request per drag stop / resize end)  
+- [x] Add ENV vars to disable dev features (dev tools only in unpackaged builds; FLOW_CONTROL_DATA_DIR)  
 
 - [x] Improve the double target/source node snapping. Edges don't always start or snap  
 - [x] Fix edges obscured under nodes for subnodes  

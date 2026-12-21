@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ReactFlowProvider } from '@xyflow/react';
+import type { ReactNode } from 'react';
+import NewNodeModal from '../../src/renderer/src/designer/new_modal';
+import EditNodeModal from '../../src/renderer/src/designer/edit_modal';
+import { createDesignerStore, DesignerContext, type DesignerStore } from '../../src/renderer/src/designer/store';
+import { fakeApi } from './fake-api';
+
+const opened: ReturnType<typeof fakeApi>[] = [];
+afterEach(() => opened.splice(0).forEach((f) => f.close()));
+
+async function setup() {
+  const f = fakeApi();
+  opened.push(f);
+  const store = createDesignerStore(f.api);
+  f.api.onChanged((e) => void store.getState().handleChange(e));
+  const ctx = await f.api.getContext();
+  if (ctx.view !== 'project') throw new Error();
+  await store.getState().init(ctx.project, null);
+  const wrap = (ui: ReactNode) => (
+    <DesignerContext.Provider value={{ store, api: f.api }}>
+      <ReactFlowProvider>{ui}</ReactFlowProvider>
+    </DesignerContext.Provider>
+  );
+  return { ...f, store, wrap };
+}
+
+function fieldByLabel(label: string): HTMLInputElement | HTMLTextAreaElement {
+  return screen.getByLabelText(label) as HTMLInputElement;
+}
+
+describe('NewNodeModal', () => {
+  it('shows the fields of the chosen type and creates the node in the current flow', async () => {
+    const { wrap, service, store } = await setup();
+    const onClose = vi.fn();
+    render(wrap(<NewNodeModal show parentId={null} onClose={onClose} />));
+
+    expect(fieldByLabel('title')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'default' } });
+    expect(screen.queryByLabelText('title')).toBeNull();
+    fireEvent.change(fieldByLabel('label'), { target: { value: 'Hello "world"' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const [node] = service.getFlow(service.getRootFlow().id).nodes;
+    expect(node).toMatchObject({ type: 'default', data: { label: 'Hello "world"' }, parentId: null });
+    await waitFor(() => expect(store.getState().nodes).toHaveLength(1));
+  });
+
+  it('creates a nested node inside the parent', async () => {
+    const { wrap, service, store } = await setup();
+    const parent = service.createNode({ flowId: service.getRootFlow().id, type: 'card', data: { title: 'Parent' } });
+    await waitFor(() => expect(store.getState().nodes).toHaveLength(1));
+    const onClose = vi.fn();
+    render(wrap(<NewNodeModal show parentId={parent.id} onClose={onClose} />));
+    expect(screen.getByText('Inside: Parent')).toBeTruthy();
+    fireEvent.change(fieldByLabel('title'), { target: { value: 'Child' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const child = service.getFlow(service.getRootFlow().id).nodes.find((n) => n.data.title === 'Child');
+    expect(child?.parentId).toBe(parent.id);
+  });
+
+  it('creates a subflow with its child flow', async () => {
+    const { wrap, service } = await setup();
+    render(wrap(<NewNodeModal show parentId={null} onClose={() => undefined} />));
+    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'subflow' } });
+    fireEvent.change(fieldByLabel('title'), { target: { value: 'Billing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(service.listFlows().map((f) => f.name)).toContain('Billing'));
+  });
+});
+
+describe('EditNodeModal', () => {
+  async function withNode(type: string, data: Record<string, unknown>) {
+    const s = await setup();
+    const node = s.service.createNode({ flowId: s.service.getRootFlow().id, type: type as 'card', data });
+    await waitFor(() => expect(s.store.getState().nodes).toHaveLength(1));
+    return { ...s, node, store: s.store as DesignerStore };
+  }
+
+  it('prefills fields, hides flowId and saves edits', async () => {
+    const { wrap, service, node } = await withNode('card', { title: 'Old', body: 'B' });
+    const onClose = vi.fn();
+    render(wrap(<EditNodeModal nodeId={node.id} onClose={onClose} />));
+    expect(fieldByLabel('title').value).toBe('Old');
+    fireEvent.change(fieldByLabel('title'), { target: { value: 'New' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(service.getNode(node.id).data).toMatchObject({ title: 'New', body: 'B' });
+  });
+
+  it('changes the node type', async () => {
+    const { wrap, service, node } = await withNode('card', { title: 'T' });
+    render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
+    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'source' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(service.getNode(node.id).type).toBe('source'));
+  });
+
+  it('locks the type for subflows and never shows flowId', async () => {
+    const { wrap, node } = await withNode('subflow', { title: 'S' });
+    render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
+    expect((screen.getByLabelText('Node type') as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.queryByLabelText('flowId')).toBeNull();
+  });
+
+  it('shows service errors in the store', async () => {
+    const { wrap, service, node, store } = await withNode('card', { title: 'T' });
+    const other = service.createNode({ flowId: service.getRootFlow().id, type: 'card' });
+    service.createEdge({ flowId: service.getRootFlow().id, source: other.id, target: node.id });
+    render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
+    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'source' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(store.getState().error).toMatch(/no target handles/));
+  });
+});

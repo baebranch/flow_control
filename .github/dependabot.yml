@@ -6,7 +6,18 @@ updates:
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
-      interval: "daily"
-    allow:
-      dependency-name: '@xyflow/react'
-      dependency-name: 'reactflow'
+      interval: "weekly"
+    groups:
+      electron-tooling:
+        patterns: ["electron", "electron-*"]
+      react-flow:
+        patterns: ["@xyflow/*"]
+      lint-and-types:
+        patterns: ["eslint*", "@eslint/*", "typescript*", "@types/*", "globals"]
+      test:
+        patterns: ["vitest", "@vitest/*", "@playwright/*", "@testing-library/*", "jsdom"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

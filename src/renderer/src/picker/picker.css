@@ -1,0 +1,41 @@
+.picker {
+  padding: 5%;
+  min-height: 100%;
+  overflow: auto;
+}
+
+.drop-box {
+  padding: 3rem;
+  box-shadow: 0 0 0.5em 0 rgba(0, 0, 0, 0.2);
+  border: 1px solid #e0e0e0;
+  border-radius: 10px;
+}
+
+.head-row {
+  margin-bottom: 30px;
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 15px;
+}
+
+.project-card {
+  border-radius: 10px;
+}
+
+.project-card .card-body {
+  cursor: pointer;
+  min-height: 110px;
+}
+
+.project-card.missing .card-body {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.project-card .card-footer {
+  background: transparent;
+  padding: 0.25rem 0.5rem;
+}

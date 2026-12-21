@@ -37,3 +37,5 @@ out/
 release/
 coverage/
 test-results/
+playwright-report/
+logs-*.txt
