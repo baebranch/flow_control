@@ -297,7 +297,8 @@ Verify: MCP tests per section 5; MCP Inspector run listing and calling each tool
   **Still open:** manual tray check on Windows; the Linux AppImage (needs CI or a Linux machine); running from a clean user profile with the default data directory (`%APPDATA%\Flow Control`).
   Fix made while packaging: the Windows build icon now uses `resources/icons/icon.png`. The `.ico` from `desktop/` is 48×48, and electron-builder requires at least 256×256.
 - [x] Update README (build, run, data locations, MCP setup) and `.gitignore`.
-- [ ] **Separate final commit** after the above is verified: delete `server/`, `desktop/`, `flow.py`, `flow.pyw`, `flow.spec`, `requirements.txt`, `data/`, `settings.p`, `.venv`, and Python-related `.vscode` tasks and ignore rules.
+- [x] **Separate final commit** after the above is verified: delete `server/`, `desktop/`, `flow.py`, `flow.pyw`, `flow.spec`, `requirements.txt`, `data/`, `settings.p`, `.venv`, and Python-related `.vscode` tasks and ignore rules.
+  *Done 2026-12-21, at the user's request, before the Linux and tray checks.* Also removed: PyInstaller's `build/`, `__pycache__`, and the root `favicon.ico`/`logo.png`, which are identical to the files in `resources/icons/`. The design sources from `desktop/` (`favicon.psd`, `favicon.svg`, `logo.svg`, `logo2.png`) moved to `resources/icons/source/`. The untracked `dist/` (the v0.1.0 PyInstaller release files) was left in place. Tag `v0.1.0` still has the Python app.
 
 Verify: clean checkout `npm ci && npm run package` succeeds; no Python needed on `PATH`; CI green on both OSes.
 

@@ -75,7 +75,11 @@
     "extraResources": [
       {
         "from": "resources/icons",
-        "to": "icons"
+        "to": "icons",
+        "filter": [
+          "**/*",
+          "!source/**"
+        ]
       }
     ],
     "fileAssociations": [
