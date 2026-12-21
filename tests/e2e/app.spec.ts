@@ -20,6 +20,7 @@ import {
   createProjectFile,
   queryDb,
   cleanup,
+  collapseDetailsPanel,
   ROOT,
   tempDataDir,
   writeSettings,
@@ -47,6 +48,7 @@ test('create, edit, move, connect, reconnect and delete; nested subflows; undo/r
   const dataDir = tempDataDir();
   let app = await launch(dataDir);
   let page = await createProject(app, 'Bravo');
+  await collapseDetailsPanel(page); // it would cover the node toolbar on a small screen
 
   // One node of every type.
   await addNode(page, 'card', { title: 'API', body: 'gateway' });
@@ -126,6 +128,7 @@ test('create, edit, move, connect, reconnect and delete; nested subflows; undo/r
   await app.close();
   app = await launch(dataDir);
   page = await projectWindow(app, 'Bravo');
+  await collapseDetailsPanel(page); // the panel opens expanded in every new window
   await expect(page.locator('.react-flow__node')).toHaveCount(7);
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   await expect.poll(() => page.locator('.react-flow__viewport').evaluate((el) => (el as unknown as { style: { transform: string } }).style.transform)).toBe(transform);

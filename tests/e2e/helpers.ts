@@ -62,6 +62,37 @@ export function writeSettings(dataDir: string, settings: Record<string, unknown>
   fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify(settings));
 }
 
+/**
+ * Optional: E2E_WINDOW=1024x600 sizes every project window, to reproduce small-screen CI runs.
+ * In a short window the details panel (top right) is tall enough to cover the node toolbar of
+ * nodes placed right of centre; 1024x768 is just tall enough to avoid that.
+ */
+const FORCED_SIZE = process.env.E2E_WINDOW?.match(/^(\d+)x(\d+)$/)?.slice(1).map(Number);
+
+async function applyForcedSize(app: ElectronApplication, name: string): Promise<void> {
+  if (!FORCED_SIZE) return;
+  const [width, height] = FORCED_SIZE;
+  await app.evaluate(
+    ({ BrowserWindow }, { name: projectName, width: w, height: h }) => {
+      BrowserWindow.getAllWindows()
+        .find((win) => win.getTitle().endsWith(`${projectName} – Flow Control`))
+        ?.setContentSize(w, h);
+    },
+    { name, width, height },
+  );
+}
+
+/**
+ * Collapses the details panel (top right) so it cannot cover the node toolbar, whatever the screen size.
+ * A collapsed panel is also hidden from the accessibility tree, so its buttons no longer match role queries.
+ */
+export async function collapseDetailsPanel(page: Page): Promise<void> {
+  const header = page.getByRole('button', { name: 'Details panel' });
+  if ((await header.getAttribute('aria-expanded')) === 'true') await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.island-panel-body')).toBeHidden();
+}
+
 /** Waits for a window whose title marks it as a project window for the given name. */
 export async function projectWindow(app: ElectronApplication, name: string): Promise<Page> {
   let found: Page | undefined;
@@ -82,6 +113,7 @@ export async function projectWindow(app: ElectronApplication, name: string): Pro
     )
     .toBe(true);
   await found!.locator('.react-flow__pane').waitFor();
+  await applyForcedSize(app, name);
   return found!;
 }
 
