@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./designer.css";
 import NewNodeModal from "./new_modal";
 import EditNodeModal from "./edit_modal";
+import { DetailsIcon } from "./icons";
 import Input from "../custom/input";
 import CardNode from "../custom/card";
 import Source from "../custom/source";
@@ -218,7 +219,7 @@ export default function Designer() {
               title={panelOpen ? 'Collapse details' : 'Expand details'}
               onClick={() => setPanelOpen((v) => !v)}
             >
-              <b className="grip" aria-hidden="true">: : :</b>
+              <DetailsIcon className="grip" />
               <i className="bi bi-chevron-up chevron" aria-hidden="true"></i>
             </button>
             <div className={`island-panel-collapse${panelOpen ? ' open' : ''}`}>

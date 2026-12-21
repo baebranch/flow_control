@@ -124,7 +124,8 @@
 }
 
 .island-panel-header .grip {
-  letter-spacing: 0.1em;
+  flex: none;
+  font-size: 1rem;
 }
 
 /* The chevron points up when open and turns down when collapsed. */

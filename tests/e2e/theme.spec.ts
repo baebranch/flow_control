@@ -53,9 +53,12 @@ test('every island follows the colour mode and all island buttons are 38px', asy
     expect(await radius('.react-flow__controls-button')).toBe(toolbarRadius);
     expect(await radius('.island-panel-header')).toBe(toolbarRadius);
 
-    // The whole header bar is the button: it fills the panel, shows the dots, and toggles the body.
+    // The whole header bar is the button: it fills the panel, shows the six-square icon, and toggles the body.
     const header = page.getByRole('button', { name: 'Details panel' });
-    await expect(header).toContainText(': : :');
+    await expect(header.getByTestId('details-icon').locator('rect')).toHaveCount(6);
+    // The icon is filled (currentColor) and follows the text colour, like the other icons.
+    const iconFill = await header.getByTestId('details-icon').evaluate((el) => (globalThis as any).getComputedStyle(el).fill);
+    expect(iconFill).toBe(await color(page, '.island-panel-header'));
     const panel = (await page.locator('.island-panel').boundingBox())!;
     const bar = (await header.boundingBox())!;
     expect(panel.width - bar.width).toBeLessThan(10); // only the island's own inset and border
