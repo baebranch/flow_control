@@ -43,6 +43,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libfuse2t64 || sudo apt-get install -y xvfb libfuse2
 
+      - name: Tool versions
+        run: node --version && npm --version
+
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
