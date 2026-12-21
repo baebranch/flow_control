@@ -28,3 +28,12 @@ settings.p
 *.njsproj
 *.sln
 *.sw?
+# Local archives and editor settings
+source.tar
+source.tar.gz
+source.zip
+.vscode/settings.json
+out/
+release/
+coverage/
+test-results/
