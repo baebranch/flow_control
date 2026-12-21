@@ -11,7 +11,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/main/**/*.ts', 'src/preload/**/*.ts', 'tests/main/**/*.ts', 'tests/e2e/**/*.ts', '*.config.ts', 'scripts/**/*.{js,cjs}'],
+    files: ['src/main/**/*.ts', 'src/preload/**/*.ts', 'tests/main/**/*.ts', 'tests/e2e/**/*.ts', '*.config.ts', 'scripts/**/*.{js,cjs,mjs}'],
     languageOptions: { globals: globals.node },
   },
   {
@@ -38,5 +38,10 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
+  },
+  {
+    // Command-line scripts report through stdout. Must come after the rule above.
+    files: ['scripts/**/*.{js,cjs,mjs}'],
+    rules: { 'no-console': 'off' },
   },
 );

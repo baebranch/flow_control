@@ -54,21 +54,46 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: Packaged smoke test (Windows portable)
+      # The portable .exe is a launcher that unpacks and starts the app as a child process,
+      # so Playwright drives win-unpacked (the same app.asar). The portable file itself is
+      # checked over MCP with scripts/mcp-smoke.mjs.
+      - name: Packaged smoke test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $exe = Get-ChildItem release -Filter '*-portable.exe' | Select-Object -First 1
-          $env:FLOW_CONTROL_EXECUTABLE = $exe.FullName
+          $env:FLOW_CONTROL_EXECUTABLE = (Resolve-Path 'release/win-unpacked/flow-control.exe').Path
           npx playwright test -g "first start|MCP tool call"
+          Remove-Item Env:FLOW_CONTROL_EXECUTABLE
 
-      - name: Packaged smoke test (Linux AppImage)
+          $exe = (Get-ChildItem release -Filter '*-portable.exe' | Select-Object -First 1).FullName
+          $data = Join-Path $env:RUNNER_TEMP 'fc-portable'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          '{"mcp":{"enabled":true,"port":47615}}' | Set-Content (Join-Path $data 'settings.json')
+          $env:FLOW_CONTROL_DATA_DIR = $data
+          Start-Process -FilePath $exe
+          for ($i = 0; $i -lt 120; $i++) { try { if ((Invoke-WebRequest http://127.0.0.1:47615/health -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { break } } catch {}; Start-Sleep 1 }
+          node scripts/mcp-smoke.mjs 47615
+          $code = $LASTEXITCODE
+          Get-Process -Name 'flow-control' -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit $code
+
+      - name: Packaged smoke test (Linux)
         if: runner.os == 'Linux'
         run: |
+          FLOW_CONTROL_EXECUTABLE="$PWD/release/linux-unpacked/flow-control" \
+            xvfb-run --auto-servernum -- npx playwright test -g "first start|MCP tool call"
+
           APPIMAGE=$(ls release/*.AppImage | head -n1)
           chmod +x "$APPIMAGE"
-          export FLOW_CONTROL_EXECUTABLE="$PWD/$APPIMAGE"
-          xvfb-run --auto-servernum -- npx playwright test -g "first start|MCP tool call"
+          DATA="$RUNNER_TEMP/fc-appimage"
+          mkdir -p "$DATA"
+          echo '{"mcp":{"enabled":true,"port":47615}}' > "$DATA/settings.json"
+          FLOW_CONTROL_DATA_DIR="$DATA" xvfb-run --auto-servernum -- "$PWD/$APPIMAGE" &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:47615/health && break; sleep 1; done
+          node scripts/mcp-smoke.mjs 47615
+          code=$?
+          pkill -f flow-control || true
+          exit $code
 
       - uses: actions/upload-artifact@v4
         with:

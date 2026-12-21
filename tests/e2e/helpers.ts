@@ -19,7 +19,12 @@ export function tempDataDir(): string {
 /** Removes data dirs created by tempDataDir (each holds a Chromium profile of several MB). */
 export function removeTempDirs(): void {
   for (const dir of createdDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (err) {
+      // A crashed app can still hold files; don't hide the real test failure behind this.
+      console.warn(`Could not remove ${dir}: ${(err as Error).message}`);
+    }
   }
 }
 

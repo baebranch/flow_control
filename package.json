@@ -95,7 +95,7 @@
           ]
         }
       ],
-      "icon": "resources/icons/icon.ico"
+      "icon": "resources/icons/icon.png"
     },
     "portable": {
       "artifactName": "${productName}-${version}-portable.${ext}"
