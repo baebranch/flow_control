@@ -60,10 +60,15 @@ test('every island follows the colour mode and all island buttons are 38px', asy
     const bar = (await header.boundingBox())!;
     expect(panel.width - bar.width).toBeLessThan(10); // only the island's own inset and border
     await expect(page.locator('.island-panel-body')).toBeVisible();
+    const openHeight = panel.height;
+    const duration = await page.locator('.island-panel-collapse').evaluate((el) => (globalThis as any).getComputedStyle(el).transitionDuration);
+    expect(duration).toContain('0.2s'); // collapse animates (reduced-motion users get none)
     await header.click({ position: { x: bar.width / 2, y: bar.height / 2 } }); // middle of the bar, away from both icons
     await expect(page.locator('.island-panel-body')).toBeHidden();
+    await expect.poll(async () => (await page.locator('.island-panel').boundingBox())!.height).toBeLessThan(openHeight / 2);
     await header.click({ position: { x: 20, y: bar.height / 2 } }); // on the dots
     await expect(page.locator('.island-panel-body')).toBeVisible();
+    await expect.poll(async () => Math.round((await page.locator('.island-panel').boundingBox())!.height)).toBe(Math.round(openHeight));
   } finally {
     await app.close();
   }

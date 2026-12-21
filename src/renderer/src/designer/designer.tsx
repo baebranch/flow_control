@@ -219,9 +219,10 @@ export default function Designer() {
               onClick={() => setPanelOpen((v) => !v)}
             >
               <b className="grip" aria-hidden="true">: : :</b>
-              <i className={`bi ${panelOpen ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true"></i>
+              <i className="bi bi-chevron-up chevron" aria-hidden="true"></i>
             </button>
-            {panelOpen && (
+            <div className={`island-panel-collapse${panelOpen ? ' open' : ''}`}>
+              <div className="island-panel-collapse-inner">
               <div className="island-panel-body">
                 {selectedEdge ? (
                   <div>
@@ -255,7 +256,8 @@ export default function Designer() {
                   <i className="bi bi-diagram-3" aria-hidden="true"></i> Auto layout
                 </button>
               </div>
-            )}
+              </div>
+            </div>
           </div>
         </Panel>
 

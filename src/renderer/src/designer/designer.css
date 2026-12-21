@@ -127,6 +127,43 @@
   letter-spacing: 0.1em;
 }
 
+/* The chevron points up when open and turns down when collapsed. */
+.island-panel-header .chevron {
+  transition: transform 0.2s ease;
+}
+
+.island-panel-header[aria-expanded='false'] .chevron {
+  transform: rotate(180deg);
+}
+
+/* Collapse animation: the body stays mounted and its row animates between 0fr and 1fr.
+   Closed content is visibility:hidden (after the animation), so it cannot be focused or read. */
+.island-panel-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.island-panel-collapse.open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 0.2s ease, visibility 0s linear 0s;
+}
+
+.island-panel-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island-panel-collapse,
+  .island-panel-collapse.open,
+  .island-panel-header .chevron {
+    transition: none;
+  }
+}
+
 .island-panel-body {
   padding: 0.25rem 0.75rem 0.75rem;
   border-top: 1px solid var(--island-border);
