@@ -3,6 +3,52 @@
   // for the documentation about the tasks.json format
   "version": "2.0.0",
   "tasks": [
+    // ----- Electron app -----
+    {
+      "label": "Package Windows portable exe",
+      "detail": "Builds and writes release\\Flow Control-<version>-portable.exe",
+      "type": "npm",
+      "script": "package:win",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build Electron app",
+      "detail": "electron-vite build into out/",
+      "type": "npm",
+      "script": "build",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Electron dev",
+      "detail": "electron-vite dev with hot reload",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Unit tests",
+      "type": "npm",
+      "script": "test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "E2E tests",
+      "type": "npm",
+      "script": "test:e2e",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Lint and typecheck",
+      "type": "shell",
+      "command": "npm run lint && npm run typecheck",
+      "problemMatcher": ["$tsc"]
+    },
+    // ----- Legacy Python app (removed with the Python code) -----
     {
       "label": "Build App",
       "type": "shell",

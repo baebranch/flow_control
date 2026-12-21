@@ -5,14 +5,39 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "React Debug",
-      "type": "msedge",
+      // Starts electron-vite dev and debugs the Electron main process.
+      "name": "Electron: Main",
+      "type": "node",
       "request": "launch",
-      "url": "http://localhost:5173",
-      "webRoot": "${workspaceFolder}/src",
-      "preLaunchTask": "Start React Dev",
-      "postDebugTask": "Stop React Dev"
+      "cwd": "${workspaceFolder}",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite",
+      "windows": {
+        "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite.cmd"
+      },
+      "runtimeArgs": ["dev", "--sourcemap"],
+      "env": { "REMOTE_DEBUGGING_PORT": "9222" },
+      "outputCapture": "std"
     },
+    {
+      // Attaches to the renderer of the app started by "Electron: Main".
+      "name": "Electron: Renderer",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "webRoot": "${workspaceFolder}/src/renderer",
+      "timeout": 60000
+    },
+    {
+      // Runs the packaged app (after the "Package Windows portable exe" task) with a separate data dir.
+      "name": "Electron: Packaged (win-unpacked)",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "${workspaceFolder}/release/win-unpacked/flow-control.exe",
+      "env": { "FLOW_CONTROL_DATA_DIR": "${workspaceFolder}/.local-data" },
+      "outputCapture": "std"
+    },
+
+    // ----- Legacy Python app (removed with the Python code) -----
     {
       "name": "Python GQL Server",
       "type": "debugpy",
@@ -31,7 +56,13 @@
       "request": "launch",
       "program": "${file}",
       "console": "integratedTerminal"
-    },
-
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Electron: Main + Renderer",
+      "configurations": ["Electron: Main", "Electron: Renderer"],
+      "stopAll": true
+    }
   ]
 }

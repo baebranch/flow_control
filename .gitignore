@@ -39,3 +39,4 @@ coverage/
 test-results/
 playwright-report/
 logs-*.txt
+.local-data/
