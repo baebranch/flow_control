@@ -19,13 +19,13 @@ import {
   projectWindow,
   createProjectFile,
   queryDb,
-  removeTempDirs,
+  cleanup,
   ROOT,
   tempDataDir,
   writeSettings,
 } from './helpers';
 
-test.afterEach(() => removeTempDirs());
+test.afterEach(() => cleanup());
 
 test('first start shows the picker; creating a project opens it in its own window', async () => {
   const dataDir = tempDataDir();

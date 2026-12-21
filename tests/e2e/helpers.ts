@@ -28,16 +28,26 @@ export function removeTempDirs(): void {
   }
 }
 
+const launchedApps: ElectronApplication[] = [];
+
 /** FLOW_CONTROL_EXECUTABLE runs a packaged build instead of out/main (packaged smoke test). */
 export async function launch(dataDir: string, extraArgs: string[] = []): Promise<ElectronApplication> {
   const executablePath = process.env.FLOW_CONTROL_EXECUTABLE;
   const env = { ...process.env, FLOW_CONTROL_DATA_DIR: dataDir } as Record<string, string>;
   delete env.ELECTRON_RUN_AS_NODE;
-  return electron.launch({
+  const app = await electron.launch({
     ...(executablePath ? { executablePath, args: extraArgs } : { args: [ROOT, ...extraArgs] }),
     env,
     cwd: ROOT,
   });
+  launchedApps.push(app);
+  return app;
+}
+
+/** Closes every app a test launched (also after a failure), then removes its data dirs. */
+export async function cleanup(): Promise<void> {
+  await Promise.allSettled(launchedApps.splice(0).map((app) => app.close()));
+  removeTempDirs();
 }
 
 export async function freePort(): Promise<number> {

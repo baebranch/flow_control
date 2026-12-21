@@ -6,8 +6,8 @@
 
 .drop-box {
   padding: 3rem;
-  box-shadow: 0 0 0.5em 0 rgba(0, 0, 0, 0.2);
-  border: 1px solid #e0e0e0;
+  box-shadow: var(--island-shadow);
+  border: 1px solid var(--bs-border-color);
   border-radius: 10px;
 }
 

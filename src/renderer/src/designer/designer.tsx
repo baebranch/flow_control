@@ -11,15 +11,7 @@ import {
   type Connection,
   type NodeTypes,
 } from "@xyflow/react";
-import {
-  Alert,
-  Button,
-  ButtonGroup,
-  ButtonToolbar,
-  Breadcrumb,
-  Accordion,
-  Form,
-} from "react-bootstrap";
+import { Alert, Breadcrumb, Form } from "react-bootstrap";
 import "@xyflow/react/style.css";
 import "bootstrap-icons/font/bootstrap-icons.css";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -60,15 +52,14 @@ function EdgeEditor({ edge }: { edge: FlowEdge }) {
   return (
     <div className="edge-editor">
       <Form.Group className="mb-2" controlId="edge-type">
-        <Form.Label className="small mb-0">Edge type</Form.Label>
-        <Form.Select size="sm" value={edge.type ?? 'default'} onChange={(e) => save({ type: e.target.value })}>
+        <Form.Label>Edge type</Form.Label>
+        <Form.Select value={edge.type ?? 'default'} onChange={(e) => save({ type: e.target.value })}>
           {EDGE_TYPES.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
         </Form.Select>
       </Form.Group>
       <Form.Group className="mb-2" controlId="edge-label">
-        <Form.Label className="small mb-0">Label</Form.Label>
+        <Form.Label>Label</Form.Label>
         <Form.Control
-          size="sm"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           onBlur={() => { if (label !== String(edge.label ?? '')) save({ label: label || null }); }}
@@ -97,6 +88,7 @@ export default function Designer() {
   const [newParentId, setNewParentId] = useState<string | null>(null);
   const [editNodeId, setEditNodeId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
 
   const flow = path.at(-1) ?? null;
   const selectedNodes = nodes.filter((n) => n.selected);
@@ -195,17 +187,17 @@ export default function Designer() {
         <SettingsModal show={showSettings} onClose={() => setShowSettings(false)} />
 
         <NodeToolbar nodeId={selectedNode?.id} isVisible={!!selectedNode} position={Position.Top} offset={10} align="start">
-          <ButtonGroup className="modify" aria-label="modify">
-            <Button className="btn" variant="Light" size="sm" onClick={() => selectedNode && setEditNodeId(selectedNode.id)}>
-              Edit
-            </Button>
-            <Button variant="Light" size="sm" onClick={() => selectedNode && void deleteElements({ nodes: [{ id: selectedNode.id }] })}>
-              Delete
-            </Button>
-            <Button variant="Light" size="sm" onClick={() => { if (selectedNode) { setNewParentId(selectedNode.id); setShowNew(true); } }}>
-              Nested node
-            </Button>
-          </ButtonGroup>
+          <div className="island" role="toolbar" aria-label="Node actions">
+            <button type="button" className="island-btn" onClick={() => selectedNode && setEditNodeId(selectedNode.id)}>
+              <i className="bi bi-pencil" aria-hidden="true"></i> Edit
+            </button>
+            <button type="button" className="island-btn" onClick={() => selectedNode && void deleteElements({ nodes: [{ id: selectedNode.id }] })}>
+              <i className="bi bi-trash" aria-hidden="true"></i> Delete
+            </button>
+            <button type="button" className="island-btn" onClick={() => { if (selectedNode) { setNewParentId(selectedNode.id); setShowNew(true); } }}>
+              <i className="bi bi-node-plus" aria-hidden="true"></i> Nested node
+            </button>
+          </div>
         </NodeToolbar>
 
         {error && (
@@ -217,66 +209,82 @@ export default function Designer() {
         )}
 
         <Panel position="top-right">
-          <Accordion defaultActiveKey="0">
-            <Accordion.Item eventKey="0">
-              <Accordion.Header><b>: : :</b></Accordion.Header>
-              <Accordion.Body>
+          <div className="island island-panel">
+            <div className="island-panel-header">
+              <span>{selectedEdge ? 'Edge' : selectedNode ? 'Node' : 'Flow'}</span>
+              <button
+                type="button"
+                className="island-btn icon"
+                aria-expanded={panelOpen}
+                aria-label={panelOpen ? 'Collapse panel' : 'Expand panel'}
+                title={panelOpen ? 'Collapse' : 'Expand'}
+                onClick={() => setPanelOpen((v) => !v)}
+              >
+                <i className={`bi ${panelOpen ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true"></i>
+              </button>
+            </div>
+            {panelOpen && (
+              <div className="island-panel-body">
                 {selectedEdge ? (
                   <div>
-                    <p>Edge: {selectedEdge.id.slice(0, 8)}</p>
+                    <p className="panel-muted">Edge {selectedEdge.id.slice(0, 8)}</p>
                     <EdgeEditor edge={selectedEdge} />
-                    <Button variant="light" size="sm" onClick={() => void deleteElements({ edges: [{ id: selectedEdge.id }] })}>Delete edge</Button>
+                    <button type="button" className="island-btn filled danger" onClick={() => void deleteElements({ edges: [{ id: selectedEdge.id }] })}>
+                      <i className="bi bi-trash" aria-hidden="true"></i> Delete edge
+                    </button>
                   </div>
                 ) : selectedNode ? (
                   <div>
-                    <p>Node: {selectedNode.id.slice(0, 8)}</p>
+                    <p className="panel-muted">Node {selectedNode.id.slice(0, 8)}</p>
                     <p>Type: {getNodeType(selectedNode.type ?? '')?.name ?? selectedNode.type}</p>
-                    <Button variant="light" size="sm" onClick={() => void deleteElements({ nodes: [{ id: selectedNode.id }] })}>Delete node</Button>
+                    <button type="button" className="island-btn filled danger" onClick={() => void deleteElements({ nodes: [{ id: selectedNode.id }] })}>
+                      <i className="bi bi-trash" aria-hidden="true"></i> Delete node
+                    </button>
                   </div>
                 ) : selectedNodes.length + selectedEdges.length > 1 ? (
                   <p>{selectedNodes.length} nodes, {selectedEdges.length} edges selected</p>
                 ) : (
-                  <p>-</p>
+                  <p className="panel-muted">Nothing selected</p>
                 )}
                 <hr />
                 <Form.Group controlId="new-edge-type">
-                  <Form.Label className="small mb-0">New edges</Form.Label>
-                  <Form.Select size="sm" value={newEdgeType} onChange={(e) => store.getState().setNewEdgeType(e.target.value)}>
+                  <Form.Label>New edges</Form.Label>
+                  <Form.Select value={newEdgeType} onChange={(e) => store.getState().setNewEdgeType(e.target.value)}>
                     {EDGE_TYPES.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
                   </Form.Select>
                 </Form.Group>
-                <Button className="mt-2" variant="light" size="sm" disabled={!flow || nodes.length === 0} onClick={() => flow && void api.applyLayout(flow.id).catch((err) => store.getState().setError(errorMessage(err)))}>
-                  <i className="bi bi-diagram-3"></i> Auto layout
-                </Button>
-              </Accordion.Body>
-            </Accordion.Item>
-          </Accordion>
+                <button type="button" className="island-btn filled" disabled={!flow || nodes.length === 0} onClick={() => flow && void api.applyLayout(flow.id).catch((err) => store.getState().setError(errorMessage(err)))}>
+                  <i className="bi bi-diagram-3" aria-hidden="true"></i> Auto layout
+                </button>
+              </div>
+            )}
+          </div>
         </Panel>
 
         <Panel position="top-left">
-          <ButtonToolbar aria-label="breadcrumb-toolbar">
-            <ButtonGroup className="breadcrumbs" aria-label="menu">
-              <Button variant="light" onClick={() => void api.showPicker()} title="Projects" aria-label="Projects" className="btn">
+          <div className="designer-toolbar" role="toolbar" aria-label="Project toolbar">
+            <div className="island">
+              <button type="button" className="island-btn icon" onClick={() => void api.showPicker()} title="Projects" aria-label="Projects">
                 <i className="bi bi-grid"></i>
-              </Button>
-              <Button variant="light" onClick={() => void api.saveProjectAs().catch((err) => store.getState().setError(errorMessage(err)))} title="Save as…" aria-label="Save as…" className="btn">
+              </button>
+              <button type="button" className="island-btn icon" onClick={() => void api.saveProjectAs().catch((err) => store.getState().setError(errorMessage(err)))} title="Save as…" aria-label="Save as…">
                 <i className="bi bi-save"></i>
-              </Button>
-              <Button variant="light" onClick={() => setShowSettings(true)} title="Settings" aria-label="Settings" className="btn">
+              </button>
+              <button type="button" className="island-btn icon" onClick={() => setShowSettings(true)} title="Settings" aria-label="Settings">
                 <i className="bi bi-gear"></i>
-              </Button>
-            </ButtonGroup>
+              </button>
+            </div>
 
-            <ButtonGroup className="home-and-back" aria-label="home-and-back">
-              <Button variant="light" onClick={() => void store.getState().back()} disabled={visited.length === 0 && path.length < 2} title="Back" aria-label="Back" className="btn">
+            <div className="island">
+              <button type="button" className="island-btn icon" onClick={() => void store.getState().back()} disabled={visited.length === 0 && path.length < 2} title="Back" aria-label="Back">
                 <i className="bi bi-arrow-left"></i>
-              </Button>
-              <Button variant="light" onClick={() => void store.getState().reload()} title="Refresh" aria-label="Refresh" className="btn">
+              </button>
+              <button type="button" className="island-btn icon" onClick={() => void store.getState().reload()} title="Refresh" aria-label="Refresh">
                 <i className="bi bi-arrow-clockwise"></i>
-              </Button>
-            </ButtonGroup>
+              </button>
+            </div>
 
-            <ButtonGroup className="breadcrumbs" aria-label="breadcrumbs">
+            <div className="island">
               <Breadcrumb>
                 {crumbs.map((f, index) => (
                   <Breadcrumb.Item
@@ -292,8 +300,8 @@ export default function Designer() {
                   </Breadcrumb.Item>
                 ))}
               </Breadcrumb>
-            </ButtonGroup>
-          </ButtonToolbar>
+            </div>
+          </div>
         </Panel>
 
         <Controls>
@@ -308,7 +316,8 @@ export default function Designer() {
           </ControlButton>
         </Controls>
 
-        <MiniMap pannable={true} nodeColor='#000000' />
+        {/* Colours come from the island palette in designer.css. */}
+        <MiniMap pannable={true} />
       </ReactFlow>
     </div>
   );

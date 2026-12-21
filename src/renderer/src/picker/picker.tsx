@@ -111,7 +111,7 @@ export default function Picker() {
             <h1>Projects</h1>
           </Col>
           <Col className="text-end">
-            <Button variant="light" className="me-2" title="Settings" aria-label="Settings" onClick={() => setShowSettings(true)}>
+            <Button variant="outline-secondary" className="me-2" title="Settings" aria-label="Settings" onClick={() => setShowSettings(true)}>
               <i className="bi bi-gear"></i>
             </Button>
             <Button variant="outline-primary" className="me-2" onClick={() => void api.openProjectDialog().catch((err) => setError(errorMessage(err)))}>
