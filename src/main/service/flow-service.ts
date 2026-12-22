@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../db/database';
 import { migrate, SCHEMA_VERSION } from '../db/migrations';
-import { getNodeType, nodeLabel } from '../../shared/registry';
+import { getNodeType, isEdgeDirection, nodeLabel } from '../../shared/registry';
 import {
   createEdgeSchema,
   createNodeSchema,
@@ -77,7 +77,7 @@ export class FlowError extends Error {
 const COLUMNS: Record<Table, readonly string[]> = {
   flows: ['id', 'parent_node_id', 'name', 'description', 'viewport', 'is_root', 'created_at', 'updated_at'],
   nodes: ['id', 'flow_id', 'parent_id', 'type', 'x', 'y', 'width', 'height', 'data', 'created_at', 'updated_at'],
-  edges: ['id', 'flow_id', 'source', 'target', 'source_handle', 'target_handle', 'type', 'label', 'data', 'created_at', 'updated_at'],
+  edges: ['id', 'flow_id', 'source', 'target', 'source_handle', 'target_handle', 'type', 'label', 'direction', 'data', 'created_at', 'updated_at'],
 };
 
 const MAX_ACTIVITY = 2000;
@@ -464,6 +464,7 @@ export class FlowService {
         target_handle: handles.targetHandle,
         type: value.type,
         label: value.label ?? null,
+        direction: value.direction,
         data: JSON.stringify(value.data),
         created_at: ts,
         updated_at: ts,
@@ -489,6 +490,7 @@ export class FlowService {
       const row: Row = { updated_at: now(), source, target, source_handle: handles.sourceHandle, target_handle: handles.targetHandle };
       if (patch.type !== undefined) row.type = patch.type;
       if (patch.label !== undefined) row.label = patch.label;
+      if (patch.direction !== undefined) row.direction = patch.direction;
       if (patch.data !== undefined) row.data = JSON.stringify({ ...edge.data, ...patch.data });
       rec.update('edges', edge.id, row);
       return this.getEdge(edge.id);
@@ -721,6 +723,8 @@ function toEdge(row: Row): EdgeRecord {
     targetHandle: (row.target_handle as string | null) ?? null,
     type: String(row.type),
     label: (row.label as string | null) ?? null,
+    // NULL: edges from before arrows existed (and their undo history); they had no arrowheads.
+    direction: isEdgeDirection(row.direction) ? row.direction : 'none',
     data: parseJson<Record<string, unknown>>(row.data, {}),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),

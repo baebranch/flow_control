@@ -7,6 +7,14 @@ import EditNodeModal from '../../src/renderer/src/designer/edit_modal';
 import { createDesignerStore, DesignerContext, type DesignerStore } from '../../src/renderer/src/designer/store';
 import { fakeApi } from './fake-api';
 
+// The WYSIWYG editor (MDXEditor/Lexical) can't be driven in jsdom. Swap in a textarea with the same props and labelling,
+// so these tests still cover what the modals save. The real editor is covered by the e2e tests.
+vi.mock('../../src/renderer/src/designer/markdown_editor', () => ({
+  default: ({ id, labelId, value, onChange }: { id: string; labelId: string; value: string; onChange: (v: string) => void }) => (
+    <textarea id={id} aria-labelledby={labelId} value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
+
 const opened: ReturnType<typeof fakeApi>[] = [];
 afterEach(() => opened.splice(0).forEach((f) => f.close()));
 
@@ -39,7 +47,8 @@ describe('NewNodeModal', () => {
     expect(fieldByLabel('title')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'default' } });
     expect(screen.queryByLabelText('title')).toBeNull();
-    fireEvent.change(fieldByLabel('label'), { target: { value: 'Hello "world"' } });
+    // The label is a Markdown field, so its (lazily loaded) editor appears asynchronously.
+    fireEvent.change(await screen.findByLabelText('label'), { target: { value: 'Hello "world"' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());

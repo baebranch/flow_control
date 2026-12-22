@@ -64,6 +64,11 @@ export const MIGRATIONS: readonly string[] = [
     undone  INTEGER NOT NULL DEFAULT 0
   );
   `,
+  // 2: edge arrowheads. Nullable on purpose: undo entries recorded before this migration hold rows
+  // without the column, and replaying them writes NULL. NULL reads as 'none', which is how those edges looked.
+  `
+  ALTER TABLE edges ADD COLUMN direction TEXT NULL;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

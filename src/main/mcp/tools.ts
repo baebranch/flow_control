@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { EDGE_TYPES, EDGE_TYPE_SLUGS, NODE_TYPES, NODE_TYPE_SLUGS, nodeLabel } from '../../shared/registry';
+import { EDGE_DIRECTIONS, EDGE_DIRECTION_SLUGS, EDGE_TYPES, EDGE_TYPE_SLUGS, NODE_TYPES, NODE_TYPE_SLUGS, nodeLabel, type EdgeDirection } from '../../shared/registry';
 import type { FlowContents, FlowRecord, ProjectInfo, RecentProject } from '../../shared/types';
 import { FlowError, type FlowService } from '../service/flow-service';
 import { applyLayout } from '../service/layout';
@@ -53,6 +53,7 @@ function compactFlow({ flow, nodes, edges }: FlowContents) {
       target: e.target,
       type: e.type,
       ...(e.label ? { label: e.label } : {}),
+      direction: e.direction,
       sourceHandle: e.sourceHandle,
       targetHandle: e.targetHandle,
     })),
@@ -168,6 +169,7 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     run(() => ({
       nodeTypes: NODE_TYPES.map((t) => ({ type: t.slug, name: t.name, description: t.description, fields: t.fields, sourceHandles: t.handles.source, targetHandles: t.handles.target })),
       edgeTypes: EDGE_TYPES.map((t) => ({ type: t.slug, name: t.name, description: t.description })),
+      edgeDirections: EDGE_DIRECTIONS.map((d) => ({ direction: d.slug, name: d.name, description: d.description })),
     })),
   );
 
@@ -256,22 +258,27 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     'connect_nodes',
     {
       title: 'Connect nodes',
-      description: 'Creates an edge between two nodes in the same flow. Handles default to bottom (source) and top (target).',
+      description:
+        'Creates an edge between two nodes in the same flow. Handles default to bottom (source) and top (target). The edge draws an arrow at the target unless direction says otherwise.',
       inputSchema: {
         projectId,
         source: z.string(),
         target: z.string(),
         label: z.string().max(1000).optional(),
         type: z.enum(EDGE_TYPE_SLUGS).optional(),
+        direction: z.enum(EDGE_DIRECTION_SLUGS).optional().describe('Arrowheads: none, forward (at target, default), backward (at source) or both.'),
         sourceHandle: z.string().optional(),
         targetHandle: z.string().optional(),
       },
       annotations: WRITE,
     },
-    run((a: { projectId?: string; source: string; target: string; label?: string; type?: string; sourceHandle?: string; targetHandle?: string }) => {
+    run((a: { projectId?: string; source: string; target: string; label?: string; type?: string; direction?: EdgeDirection; sourceHandle?: string; targetHandle?: string }) => {
       const { service } = resolve(a.projectId);
       const flow = service.getNode(a.source).flowId;
-      return service.createEdge({ flowId: flow, source: a.source, target: a.target, label: a.label ?? null, type: a.type ?? 'default', sourceHandle: a.sourceHandle, targetHandle: a.targetHandle }, 'ai');
+      return service.createEdge(
+        { flowId: flow, source: a.source, target: a.target, label: a.label ?? null, type: a.type ?? 'default', direction: a.direction, sourceHandle: a.sourceHandle, targetHandle: a.targetHandle },
+        'ai',
+      );
     }),
   );
 
@@ -279,12 +286,13 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     'update_edge',
     {
       title: 'Update edge',
-      description: 'Changes an edge label, type, or ends.',
+      description: 'Changes an edge label, type, arrow direction, or ends.',
       inputSchema: {
         projectId,
         edgeId: z.string(),
         label: z.string().max(1000).nullable().optional(),
         type: z.enum(EDGE_TYPE_SLUGS).optional(),
+        direction: z.enum(EDGE_DIRECTION_SLUGS).optional().describe('Arrowheads: none, forward (at target), backward (at source) or both.'),
         source: z.string().optional(),
         target: z.string().optional(),
         sourceHandle: z.string().optional(),
@@ -292,8 +300,11 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
       },
       annotations: WRITE,
     },
-    run((a: { projectId?: string; edgeId: string; label?: string | null; type?: string; source?: string; target?: string; sourceHandle?: string; targetHandle?: string }) =>
-      resolve(a.projectId).service.updateEdge({ id: a.edgeId, label: a.label, type: a.type, source: a.source, target: a.target, sourceHandle: a.sourceHandle, targetHandle: a.targetHandle }, 'ai'),
+    run((a: { projectId?: string; edgeId: string; label?: string | null; type?: string; direction?: EdgeDirection; source?: string; target?: string; sourceHandle?: string; targetHandle?: string }) =>
+      resolve(a.projectId).service.updateEdge(
+        { id: a.edgeId, label: a.label, type: a.type, direction: a.direction, source: a.source, target: a.target, sourceHandle: a.sourceHandle, targetHandle: a.targetHandle },
+        'ai',
+      ),
     ),
   );
 

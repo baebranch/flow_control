@@ -17,8 +17,10 @@ A desktop app for designing, architecting and visualizing systems and processes 
 - **One file per project.** A project is a single `.flow` file (an SQLite database) that you can keep anywhere, for example in a synced folder.
 - **Several projects at once**, each in its own window. Window positions and the last flow you viewed are remembered.
 - **Undo and redo** for every change, including changes made by AI clients.
-- **Six node types**, labelled edges in four styles, nested nodes, auto layout.
-- **Light and dark themes** that follow your operating system.
+- **Six node types**, nested nodes, auto layout.
+- **Markdown in nodes**, written in a visual editor: headings, lists, links, code and tables show on the node.
+- **Edges** in four styles, with labels and optional arrows at either or both ends.
+- **Light and dark modes** that follow your operating system, or that you pick in Settings.
 - **Tray icon** with recent projects and MCP controls.
 - **MCP server** so Kiro, Claude Desktop and other AI clients can read and edit open flows. Off until you turn it on.
 - **Private by default.** No account, no cloud, no telemetry. Everything stays on your machine.
@@ -44,24 +46,28 @@ Get the latest build from the [Releases page](https://github.com/baebranch/flow_
 
 **File association.** Portable builds cannot register the `.flow` file type. Open files with **Open…** in the app, with *Open with…*, or by dropping a `.flow` file onto the executable.
 
-Previous release: [v0.1.0](https://github.com/baebranch/flow_control/releases/tag/v0.1.0) was the Python version. Its data is not migrated.
+**Upgrading.** A newer version upgrades a project file the first time it opens it, and older versions cannot open the file after that. Keep a copy of a `.flow` file if you might go back. [v0.1.0](https://github.com/baebranch/flow_control/releases/tag/v0.1.0) was the Python version; its data is not migrated.
 
 ## Using Flow Control
 
 1. **Create a project.** Choose **New project** in the picker. It is saved in your project library. Use **Create as…** to pick a folder yourself.
-2. **Add nodes.** Use the last button in the controls at the bottom left. Choose a type, fill in its fields, and it appears in the middle of the view.
-3. **Connect them.** Drag from a handle (a dot on a node's edge) to a handle on another node. Drag an end of an edge to reconnect it, or drop it on empty canvas to delete it.
+2. **Add nodes.** Use the last button in the controls at the bottom left. Choose a type, fill in its fields, and it appears in the middle of the view. Bodies and labels are Markdown, written in a visual editor with a formatting toolbar. Its last button switches to the raw Markdown.
+3. **Connect them.** Drag from a handle (a dot on a node's edge) to a handle on another node. The arrow points at the node you drag to. Drag an end of an edge to reconnect it, or drop it on empty canvas to delete it.
 4. **Go deeper.** Create a *SubFlow* node and press **Open** on it. The title of the node is the name of its flow.
-5. **Edit.** Select a node for **Edit**, **Delete** and **Nested node** actions, or select an edge to give it a label or change its style. The details panel at the top right also holds auto layout and the style for new edges.
-6. **Undo mistakes** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> and redo with <kbd>Ctrl</kbd>+<kbd>Y</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). <kbd>Delete</kbd> removes the selection.
+5. **Edit.** Select a node for **Edit**, **Delete** and **Nested node** actions. Select an edge to change its style, its arrows or its label, or double-click it to go straight to the label. The details panel at the top right also holds auto layout and the style and arrows for new edges.
+6. **Undo mistakes** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> and redo with <kbd>Ctrl</kbd>+<kbd>Y</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). <kbd>Delete</kbd> removes the selection. Inside a node dialog, the same keys undo and redo your typing.
 
 | Node | Fields | Use it for |
 |---|---|---|
-| Card | title, body | A described step, system or actor. |
-| Source | title, body | A starting point: only has outgoing handles. |
-| Input / Output | label | A flow's entry and exit. |
-| Default | label | A plain step. |
-| SubFlow | title, body | A box that opens its own flow. |
+| Card | title, body (Markdown) | A described step, system or actor. |
+| Source | title, body (Markdown) | A starting point: only has outgoing handles. |
+| Input / Output | label (Markdown) | A flow's entry and exit. |
+| Default | label (Markdown) | A plain step. |
+| SubFlow | title, body (Markdown) | A box that opens its own flow. |
+
+Titles are plain text and are always the largest heading on a node. Links in Markdown are shown but never opened from a node, and raw HTML is shown as text.
+
+**Colour mode.** Settings → Appearance switches between System, Light and Dark. System follows your operating system.
 
 ### Where your data is stored
 
@@ -103,7 +109,7 @@ With **Require a bearer token** turned on, the snippet also carries the token:
 
 Clients that only speak the older HTTP+SSE transport can use `http://127.0.0.1:47615/sse`. Clients that can only launch local commands, such as some versions of Claude Desktop, can use a bridge: `npx mcp-remote http://127.0.0.1:47615/mcp`. The port can be changed in Settings; if it is taken, Settings shows an error instead of picking another one.
 
-**Tools:** `list_projects`, `open_project`, `create_project`, `list_flows`, `get_flow`, `describe_flow` (Mermaid or a text outline), `search`, `list_node_types`, `create_node`, `update_node`, `move_node`, `delete_node`, `connect_nodes`, `update_edge`, `delete_edge`, `create_subflow`, `apply_layout`, `undo`, `redo`. Flows are also exposed as read-only resources at `flow://<projectId>/<flowId>`.
+**Tools:** `list_projects`, `open_project`, `create_project`, `list_flows`, `get_flow`, `describe_flow` (Mermaid or a text outline), `search`, `list_node_types`, `create_node`, `update_node`, `move_node`, `delete_node`, `connect_nodes`, `update_edge`, `delete_edge`, `create_subflow`, `apply_layout`, `undo`, `redo`. Flows are also exposed as read-only resources at `flow://<projectId>/<flowId>`. Node bodies and labels are Markdown, and edges take a `direction` (`none`, `forward`, `backward` or `both`) that sets their arrows.
 
 Tools work on the project in the focused window, or the only open project, unless you pass a `projectId`. Edits apply immediately, briefly highlight the nodes they changed, and can be undone like any of your own edits. Tools carry read-only and destructive hints, so your client's permission settings decide what needs approval.
 

@@ -10,6 +10,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   screen,
   session,
   Tray,
@@ -70,6 +71,19 @@ function main(): void {
   let tray: Tray | null = null;
   let quitting = false;
 
+  // ----- colour mode -----
+
+  // themeSource drives prefers-color-scheme in every renderer, so the renderer's theme code,
+  // React Flow and native menus and dialogs all follow the one setting.
+  /** Matches Bootstrap's body background, so a window never flashes the wrong colour while loading. */
+  function windowBackground(): string {
+    return nativeTheme.shouldUseDarkColors ? '#212529' : '#ffffff';
+  }
+
+  nativeTheme.on('updated', () => {
+    for (const win of BrowserWindow.getAllWindows()) win.setBackgroundColor(windowBackground());
+  });
+
   // ----- windows -----
 
   function visibleBounds(bounds: Bounds | null): Bounds | null {
@@ -94,7 +108,7 @@ function main(): void {
       title: 'Flow Control',
       icon: path.join(iconsDir, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
       autoHideMenuBar: true,
-      backgroundColor: '#ffffff',
+      backgroundColor: windowBackground(),
       webPreferences: {
         preload: path.join(here, '../preload/index.cjs'),
         contextIsolation: true,
@@ -198,6 +212,7 @@ function main(): void {
   function settingsView(): AppSettingsView {
     const s = settings.get();
     return {
+      colorMode: s.colorMode,
       keepInTray: keepRunningInTray(s.keepInTray, traySupported, tray !== null),
       traySupported: traySupported && tray !== null,
       mcp: { ...s.mcp },
@@ -214,8 +229,9 @@ function main(): void {
         if (patch.mcp.allowedOrigins !== undefined) mcp.allowedOrigins = patch.mcp.allowedOrigins;
         if (patch.mcp.regenerateToken || (mcp.authEnabled && !mcp.token)) mcp.token = generateToken();
       }
-      return { ...s, keepInTray: patch.keepInTray ?? s.keepInTray, mcp };
+      return { ...s, colorMode: patch.colorMode ?? s.colorMode, keepInTray: patch.keepInTray ?? s.keepInTray, mcp };
     });
+    if (nativeTheme.themeSource !== next.colorMode) nativeTheme.themeSource = next.colorMode;
     await mcp.apply(next.mcp);
     refreshTray();
     return settingsView();
@@ -505,6 +521,8 @@ function main(): void {
 
   void app.whenReady().then(async () => {
     if (process.platform === 'win32') app.setAppUserModelId('com.flowcontrol.app');
+    // Before any window opens, so the first paint already uses the chosen mode.
+    nativeTheme.themeSource = settings.get().colorMode;
 
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {

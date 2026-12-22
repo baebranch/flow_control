@@ -155,7 +155,7 @@ export async function addNode(page: Page, type: string, fields: Record<string, s
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Node type').selectOption(type);
   for (const [field, value] of Object.entries(fields)) await dialog.getByLabel(field, { exact: true }).fill(value);
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click(); // not the body editor's "Create link"
   await expect(dialog).toBeHidden();
   await expect(page.locator('.react-flow__node')).toHaveCount(before + 1);
 }

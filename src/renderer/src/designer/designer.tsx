@@ -27,9 +27,12 @@ import Output from "../custom/output";
 import Default from "../custom/default";
 import SubFlowNode from "../custom/subflow";
 import SettingsModal from "../settings/settings_modal";
-import { EDGE_TYPES, getNodeType } from "../../../shared/registry";
+import { EDGE_DIRECTIONS, EDGE_TYPES, getNodeType, isEdgeDirection, type EdgeDirection } from "../../../shared/registry";
 import { useDesigner, useDesignerStore, useFlowApi } from "./store";
-import type { FlowEdge, FlowNode } from "./convert";
+import { edgeDirection, type FlowEdge, type FlowNode } from "./convert";
+
+/** Swapping the arrow is the fix when a drag connected the ends the wrong way round (card handles overlap). */
+const REVERSED: Record<EdgeDirection, EdgeDirection> = { none: 'none', forward: 'backward', backward: 'forward', both: 'both' };
 import { errorMessage } from "../api";
 
 const nodeTypes: NodeTypes = {
@@ -38,7 +41,9 @@ const nodeTypes: NodeTypes = {
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+  if (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return true;
+  // Inside an open dialog (e.g. on the body editor's toolbar), Ctrl+Z belongs to the dialog, never to the flow behind it.
+  return target.closest('.modal, [role="dialog"]') !== null;
 }
 
 function EdgeEditor({ edge }: { edge: FlowEdge }) {
@@ -47,7 +52,9 @@ function EdgeEditor({ edge }: { edge: FlowEdge }) {
   const [label, setLabel] = useState(String(edge.label ?? ''));
   useEffect(() => setLabel(String(edge.label ?? '')), [edge.id, edge.label]);
 
-  const save = (patch: { label?: string | null; type?: string }) =>
+  const direction = edgeDirection(edge);
+
+  const save = (patch: { label?: string | null; type?: string; direction?: EdgeDirection }) =>
     void api.updateEdge({ id: edge.id, ...patch }).catch((err) => setError(errorMessage(err)));
 
   return (
@@ -57,6 +64,24 @@ function EdgeEditor({ edge }: { edge: FlowEdge }) {
         <Form.Select value={edge.type ?? 'default'} onChange={(e) => save({ type: e.target.value })}>
           {EDGE_TYPES.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
         </Form.Select>
+      </Form.Group>
+      <Form.Group className="mb-2" controlId="edge-direction">
+        <Form.Label>Arrows</Form.Label>
+        <div className="edge-direction-row">
+          <Form.Select value={direction} onChange={(e) => isEdgeDirection(e.target.value) && save({ direction: e.target.value })}>
+            {EDGE_DIRECTIONS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}
+          </Form.Select>
+          <button
+            type="button"
+            className="island-btn icon filled"
+            title="Reverse arrow"
+            aria-label="Reverse arrow"
+            disabled={direction === 'none' || direction === 'both'}
+            onClick={() => save({ direction: REVERSED[direction] })}
+          >
+            <i className="bi bi-arrow-left-right" aria-hidden="true"></i>
+          </button>
+        </div>
       </Form.Group>
       <Form.Group className="mb-2" controlId="edge-label">
         <Form.Label>Label</Form.Label>
@@ -83,8 +108,10 @@ export default function Designer() {
   const flowVersion = useDesigner((s) => s.flowVersion);
   const visited = useDesigner((s) => s.visited);
   const newEdgeType = useDesigner((s) => s.newEdgeType);
+  const newEdgeDirection = useDesigner((s) => s.newEdgeDirection);
   const { deleteElements, setViewport, fitView } = useReactFlow();
   const reconnectOk = useRef(true);
+  const connectStartType = useRef<'source' | 'target' | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [newParentId, setNewParentId] = useState<string | null>(null);
   const [editNodeId, setEditNodeId] = useState<string | null>(null);
@@ -115,6 +142,8 @@ export default function Designer() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || isEditableTarget(e.target)) return;
+      // Bootstrap marks the body while any modal is open.
+      if (document.body.classList.contains('modal-open')) return;
       const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
@@ -131,6 +160,10 @@ export default function Designer() {
   const onConnect = useCallback((connection: Connection) => {
     const current = store.getState().currentFlow();
     if (!current) return;
+    // Cards have a source and a target handle at the same spot. A drag that starts on a target handle is
+    // stored the other way round (source = the node dropped on), so flip the arrow to point where the user dragged.
+    const chosen = store.getState().newEdgeDirection;
+    const direction = connectStartType.current === 'target' ? REVERSED[chosen] : chosen;
     void api.createEdge({
       flowId: current.id,
       source: connection.source,
@@ -138,6 +171,7 @@ export default function Designer() {
       sourceHandle: connection.sourceHandle ?? null,
       targetHandle: connection.targetHandle ?? null,
       type: store.getState().newEdgeType,
+      direction,
     }).catch((err) => store.getState().setError(errorMessage(err)));
   }, [api, store]);
 
@@ -167,6 +201,7 @@ export default function Designer() {
         onNodesChange={(changes) => store.getState().applyNodeChanges(changes)}
         onEdgesChange={(changes) => store.getState().applyEdgeChanges(changes)}
         onNodeDragStop={(_event, _node, dragged) => void store.getState().persistDrag(dragged)}
+        onConnectStart={(_event, params) => { connectStartType.current = params.handleType; }}
         onConnect={onConnect}
         onReconnectStart={() => { reconnectOk.current = false; }}
         onReconnect={onReconnect}
@@ -176,10 +211,16 @@ export default function Designer() {
           reconnectOk.current = true;
         }}
         onDelete={onDelete}
+        onEdgeDoubleClick={() => {
+          // The click already selected the edge; open the panel and jump to its label.
+          setPanelOpen(true);
+          setTimeout(() => document.getElementById('edge-label')?.focus(), 50);
+        }}
         onMoveEnd={(_event, viewport) => store.getState().persistViewport(viewport)}
         deleteKeyCode={['Delete', 'Backspace']}
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}
         minZoom={0.1}
+        defaultMarkerColor={null}
       >
         <Background />
 
@@ -251,6 +292,12 @@ export default function Designer() {
                   <Form.Label>New edges</Form.Label>
                   <Form.Select value={newEdgeType} onChange={(e) => store.getState().setNewEdgeType(e.target.value)}>
                     {EDGE_TYPES.map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
+                  </Form.Select>
+                </Form.Group>
+                <Form.Group controlId="new-edge-direction">
+                  <Form.Label>New edge arrows</Form.Label>
+                  <Form.Select value={newEdgeDirection} onChange={(e) => isEdgeDirection(e.target.value) && store.getState().setNewEdgeDirection(e.target.value)}>
+                    {EDGE_DIRECTIONS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}
                   </Form.Select>
                 </Form.Group>
                 <button type="button" className="island-btn filled" disabled={!flow || nodes.length === 0} onClick={() => flow && void api.applyLayout(flow.id).catch((err) => store.getState().setError(errorMessage(err)))}>

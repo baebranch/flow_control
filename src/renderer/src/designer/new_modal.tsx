@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import Form from 'react-bootstrap/Form';
 import Modal from 'react-bootstrap/Modal';
 import Button from 'react-bootstrap/Button';
@@ -6,20 +6,32 @@ import { useReactFlow } from '@xyflow/react';
 import { NODE_TYPES, getNodeType, type FieldKind } from '../../../shared/registry';
 import { useDesigner, useFlowApi } from './store';
 import { errorMessage } from '../api';
+// The WYSIWYG editor is large (MDXEditor + CodeMirror), so it loads the first time a node modal opens.
+const MarkdownEditor = lazy(() => import('./markdown_editor'));
 
 export function NodeFields({ fields, values, onChange, idPrefix }: { fields: Record<string, FieldKind>; values: Record<string, string>; onChange: (key: string, value: string) => void; idPrefix: string }) {
   return (
     <>
-      {Object.entries(fields).map(([field, kind], index) => (
-        <Form.Group className="mb-3" controlId={`${idPrefix}.${field}`} key={field}>
-          <Form.Label>{field}</Form.Label>
-          {kind === 'textarea' ? (
-            <Form.Control as="textarea" rows={3} value={values[field] ?? ''} autoFocus={index === 0} onChange={(e) => onChange(field, e.target.value)} />
-          ) : (
-            <Form.Control type={kind === 'number' ? 'number' : 'text'} value={values[field] ?? ''} autoFocus={index === 0} onChange={(e) => onChange(field, e.target.value)} />
-          )}
-        </Form.Group>
-      ))}
+      {Object.entries(fields).map(([field, kind], index) =>
+        kind === 'markdown' ? (
+          // The WYSIWYG editor isn't a form control, so it is labelled by id rather than by controlId.
+          <div className="mb-3" key={field}>
+            <Form.Label id={`${idPrefix}.${field}-label`}>{field}</Form.Label>
+            <Suspense fallback={<div className="flow-md-editor flow-md-loading">Loading editor…</div>}>
+              <MarkdownEditor id={`${idPrefix}.${field}`} labelId={`${idPrefix}.${field}-label`} value={values[field] ?? ''} onChange={(v) => onChange(field, v)} />
+            </Suspense>
+          </div>
+        ) : (
+          <Form.Group className="mb-3" controlId={`${idPrefix}.${field}`} key={field}>
+            <Form.Label>{field}</Form.Label>
+            {kind === 'textarea' ? (
+              <Form.Control as="textarea" rows={3} value={values[field] ?? ''} autoFocus={index === 0} onChange={(e) => onChange(field, e.target.value)} />
+            ) : (
+              <Form.Control type={kind === 'number' ? 'number' : 'text'} value={values[field] ?? ''} autoFocus={index === 0} onChange={(e) => onChange(field, e.target.value)} />
+            )}
+          </Form.Group>
+        ),
+      )}
     </>
   );
 }
@@ -43,6 +55,8 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // Forms inside the body editor's popups (e.g. the link dialog) bubble here through the portal; they are not ours.
+    if (e.target !== e.currentTarget) return;
     if (!flow) return;
     setBusy(true);
     try {
@@ -68,7 +82,7 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
   }
 
   return (
-    <Modal show={show} onHide={onClose}>
+    <Modal show={show} onHide={onClose} size="lg">
       <Form name="NewNode" onSubmit={(e) => void handleSubmit(e)}>
         <Modal.Header closeButton>
           <Modal.Title>{parent ? 'Create nested node' : 'Create node'}</Modal.Title>

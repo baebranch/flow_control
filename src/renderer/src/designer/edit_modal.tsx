@@ -37,6 +37,8 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // Forms inside the body editor's popups (e.g. the link dialog) bubble here through the portal; they are not ours.
+    if (e.target !== e.currentTarget) return;
     if (!node) return;
     setBusy(true);
     try {
@@ -55,7 +57,7 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
   }
 
   return (
-    <Modal show onHide={onClose}>
+    <Modal show onHide={onClose} size="lg">
       <Form name="EditNode" onSubmit={(e) => void handleSubmit(e)}>
         <Modal.Header closeButton>
           <Modal.Title>Edit node</Modal.Title>

@@ -202,6 +202,32 @@
   color: var(--island-muted);
 }
 
+/* Arrow select with the reverse button beside it. */
+.edge-direction-row {
+  display: flex;
+  gap: var(--island-gap);
+  align-items: center;
+}
+
+.island-panel-body .edge-direction-row .island-btn {
+  margin-top: 0;
+  flex: none;
+}
+
+/* ----- Edges ----- */
+
+/* React Flow's dark edge colour (#3e3e3e on #141414) is too faint for lines and arrowheads; lift it. */
+[data-theme='dark'] .react-flow {
+  --xy-edge-stroke: #8a8f98;
+  --xy-edge-stroke-selected: #dee2e6;
+}
+
+/* Arrowheads carry no inline colour (see convert.ts), so they always match the theme's edge colour. */
+.react-flow__arrowhead polyline {
+  stroke: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+  fill: var(--xy-edge-stroke, var(--xy-edge-stroke-default));
+}
+
 /* ----- Minimap and attribution ----- */
 
 .react-flow__minimap {

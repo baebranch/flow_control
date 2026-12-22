@@ -10,6 +10,49 @@ version needs an entry here before it is merged. See [Releasing](README.md#relea
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+Markdown in nodes, a visual editor for it, arrows on edges, and a colour mode setting.
+
+**Project files are upgraded when 0.3.0 opens them** (schema version 2 adds edge arrows).
+After that, 0.2.0 can no longer open them, so keep a copy of a `.flow` file if you need to go back.
+Existing edges keep no arrows.
+
+### Added
+
+- Markdown in node bodies and in the labels of Input, Output and Default nodes. Line breaks,
+  headings, lists, links, code, quotes and tables now show on the node. The text is still stored
+  as plain Markdown. Raw HTML is shown as text, and links never open from a node.
+- A visual (WYSIWYG) editor for those fields in the New and Edit node dialogs, with a formatting
+  toolbar, a raw Markdown mode, and undo and redo for as long as the dialog is open. Text the
+  editor cannot read opens as plain Markdown instead.
+- Arrows on edges: none, at the target, at the source, or both. Set them per edge in the details
+  panel, flip them with the reverse button, and choose the arrows for new edges. A new edge points
+  at the node you dragged to, whichever handle the drag started on.
+- Double-click an edge to edit its label.
+- Colour mode setting (System, Light or Dark) under Settings → Appearance. System follows the
+  operating system, as before.
+- MCP: `connect_nodes` and `update_edge` take a `direction`, `get_flow` returns each edge's
+  direction, and `list_node_types` lists the edge directions.
+
+### Changed
+
+- Nodes follow the colour mode: dark nodes with light text in dark mode. They were always white.
+- Card, Source and SubFlow titles are drawn as the node's main heading. Headings in the body are
+  always smaller than the title.
+- Long bodies scroll inside the node instead of being cut off.
+- The node dialogs are wider. Dropdowns in dialogs and in the editor have their own background,
+  so they stand out from the dialog in both colour modes.
+- Edges are easier to see in dark mode.
+- Windows open with the background of the colour mode instead of flashing white.
+- Mermaid output (`describe_flow`) draws arrows as the canvas does: `---`, `-->` or `<-->`.
+  Mermaid output, search results and MCP node labels show Markdown labels as plain text.
+- `list_node_types` reports body and label fields as `markdown` instead of `textarea`.
+
+### Fixed
+
+- <kbd>Ctrl</kbd>+<kbd>Z</kbd> inside a node dialog no longer undoes changes in the flow behind it.
+
 ## [0.2.0] - 2026-12-21
 
 Flow Control is now a standalone Electron desktop app. The Python server and pywebview
@@ -93,6 +136,7 @@ PyInstaller) for drawing nested flow diagrams with React Flow.
 - Subflow nodes that open a nested flow, with breadcrumb navigation.
 - Edit and delete for nodes and edges, and a details panel for the selection.
 
-[Unreleased]: https://github.com/baebranch/flow_control/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/baebranch/flow_control/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/baebranch/flow_control/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/baebranch/flow_control/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/baebranch/flow_control/releases/tag/v0.1.0

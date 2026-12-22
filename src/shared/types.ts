@@ -1,4 +1,7 @@
 // Types shared by the main process, preload and renderer.
+import type { EdgeDirection } from './registry';
+
+export type { EdgeDirection };
 
 export type Actor = 'user' | 'ai' | 'connector';
 
@@ -58,6 +61,8 @@ export interface EdgeRecord {
   targetHandle: string | null;
   type: string;
   label: string | null;
+  /** Arrowheads: none, forward (at target), backward (at source) or both. */
+  direction: EdgeDirection;
   data: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -109,7 +114,11 @@ export interface McpStatus {
   error: string | null;
 }
 
+/** The user's colour mode choice. "system" follows the OS. */
+export type ColorModeSetting = 'system' | 'light' | 'dark';
+
 export interface AppSettingsView {
+  colorMode: ColorModeSetting;
   keepInTray: boolean;
   traySupported: boolean;
   mcp: {

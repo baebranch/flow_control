@@ -10,33 +10,41 @@
 }
 
 div.react-flow__node.react-flow__node-source, div.react-flow__node.react-flow__node-card, div.react-flow__node-default, .react-flow__node-default, .react-flow__node-default, .react-flow__node-input, .react-flow__node-output, .react-flow__node-group, .react-flow__node-subflow {
-  border: 1px solid #495057 !important;
+  /* Colours come from the node palette in index.css, which follows the colour mode. */
+  border: 1px solid var(--node-border) !important;
   border-radius: 10px !important;
-  background-color: rgba(255, 255, 255, 1) !important;
-  /* Nodes are white in both themes, so their text must be dark in both (dark mode makes the default text light). */
-  color: #212529 !important;
+  background-color: var(--node-bg) !important;
+  color: var(--node-fg) !important;
 }
 
 div.react-flow__resize-control {
-  border-color: #495057 !important;
+  border-color: var(--node-border) !important;
   border-width: 0.5px !important;
 }
 
 div.react-flow__resize-control.handle {
-  background-color: #495057 !important;
+  background-color: var(--node-border) !important;
   width: 8px;
   height: 8px;
 }
 
 .source-node {
   height: inherit;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
+/* The title is plain text drawn as the node's H1: the largest heading on the node. Headings inside the
+   Markdown body are capped below it (see .markdown-body h1 to h6), so a body "# Heading" never outsizes the title. */
 .card-title {
-  border-bottom: 1px solid #ededed;
+  border-bottom: 1px solid var(--node-divider);
+  font-size: 1.3em;
   font-weight: 600;
-  color: #000;
-  padding: 5px 15px;
+  line-height: 1.25;
+  color: var(--node-title-fg);
+  padding: 6px 15px;
 }
 
 .card-title p {
@@ -44,16 +52,208 @@ div.react-flow__resize-control.handle {
 }
 
 .card-body {
-  padding: 15px 15px;
+  padding: 10px 15px;
   border: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 .card-footer {
-  padding: 15px 15px;
+  padding: 8px 15px 12px;
+}
+
+/* Bodies and labels scroll when the text is longer than the node. Keep the scrollbar thin and only
+   show it while the pointer is over the node, so short text never looks cluttered. */
+.card-body,
+.node-label {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.react-flow__node:hover .card-body,
+.react-flow__node:hover .node-label {
+  scrollbar-color: var(--node-rule) transparent;
 }
 
 .card-body p {
   margin: 0;
+}
+
+/* Rendered Markdown inside a node body. */
+.markdown-body {
+  overflow-wrap: anywhere;
+  font-size: 0.9em;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body p {
+  margin: 0 0 0.5em;
+}
+
+/* Body headings stay below the title's 1.3em: h1 is 0.9em x 1.15em = 1.035em of the node text. */
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0.5em 0 0.25em;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body h1 {
+  font-size: 1.15em;
+}
+
+.markdown-body h2 {
+  font-size: 1.08em;
+}
+
+/* Label-only nodes (input, output, default): the Markdown label fills the node and scrolls if long. */
+.node-label {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.node-label .markdown-body {
+  font-size: 1em;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0 0 0.5em;
+  padding-left: 1.4em;
+}
+
+.markdown-body blockquote {
+  margin: 0 0 0.5em;
+  padding-left: 0.75em;
+  border-left: 3px solid var(--node-rule);
+  color: var(--node-muted);
+}
+
+.markdown-body code {
+  background: var(--node-code-bg);
+  color: inherit;
+  padding: 0 0.25em;
+  border-radius: 3px;
+}
+
+.markdown-body pre {
+  background: var(--node-code-bg);
+  padding: 0.5em;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.markdown-body pre code {
+  padding: 0;
+  background: none;
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0 0 0.5em;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--node-rule);
+  padding: 0.15em 0.4em;
+}
+
+.markdown-body hr {
+  margin: 0.5em 0;
+  border-color: var(--node-rule);
+  opacity: 1;
+}
+
+.markdown-body a {
+  color: var(--node-link);
+}
+
+/* WYSIWYG body editor (MDXEditor) in the node modals. Framed like a Bootstrap form control. */
+.flow-md-editor {
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--bs-body-bg);
+  overflow: hidden;
+}
+
+.flow-md-editor:focus-within {
+  border-color: #86b7fe;
+  box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+}
+
+.flow-md-editor .mdxeditor {
+  color: var(--bs-body-color);
+  font-family: inherit;
+}
+
+/* MDXEditor paints its dropdowns, link dialog and the block-type picker with --basePageBg, which it fixes to
+   white even in its dark theme. Its popups render in a separate container (inside the modal), so set the
+   colours on both the editor and that container. Two classes, because MDXEditor's single-class rules load later. */
+.flow-md-editor .mdxeditor,
+.modal .mdxeditor-popup-container,
+body > .mdxeditor-popup-container {
+  --basePageBg: var(--dropdown-bg);
+}
+
+.modal .mdxeditor-popup-container,
+body > .mdxeditor-popup-container {
+  --baseBg: var(--dropdown-hover);
+  --baseText: var(--dropdown-fg);
+  --baseTextContrast: var(--bs-emphasis-color);
+  color: var(--dropdown-fg);
+}
+
+/* Dropdown lists and dialogs: a border so they stand out from the modal behind them. */
+.mdxeditor-popup-container .mdxeditor-select-content,
+.mdxeditor-popup-container [role='dialog'] {
+  border: 1px solid var(--dropdown-border);
+  border-radius: var(--bs-border-radius);
+}
+
+.mdxeditor-popup-container input {
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border: 1px solid var(--dropdown-border);
+}
+
+.flow-md-editor .mdxeditor-toolbar {
+  border-radius: 0;
+  flex-wrap: wrap;
+}
+
+/* The editable area: same typography as the rendered node body, but at full size and scrollable. */
+.flow-md-content {
+  min-height: 10rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: 0.5rem 0.75rem;
+  font-size: 1rem;
+}
+
+.flow-md-loading {
+  min-height: 12.5rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--bs-secondary-color);
+}
+
+.flow-md-editor .mdxeditor-source-editor {
+  max-height: 22rem;
+  overflow-y: auto;
 }
 
 /* .target {

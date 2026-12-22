@@ -3,6 +3,7 @@ import { memo } from "react";
 import { Button } from "react-bootstrap";
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { PersistedResizer } from "./resizer";
+import MarkdownBody from "./markdown_body";
 import { useDesigner } from "../designer/store";
 import type { FlowNode } from "../designer/convert";
 
@@ -15,11 +16,11 @@ function SubFlowNode({ id, data, selected }: NodeProps<FlowNode>) {
     <>
       <PersistedResizer nodeId={id} selected={selected} minWidth={100} minHeight={100} />
       <div className="source-node">
-        <div className="card-title">
+        <div className="card-title" role="heading" aria-level={1}>
           {String(data.title ?? '')}
         </div>
-        <div className="card-body">
-          {String(data.body ?? '')}
+        <div className="card-body nowheel">
+          <MarkdownBody text={String(data.body ?? '')} />
         </div>
         <div className="card-footer">
           <Button variant="secondary" size="sm" className="nodrag" disabled={!flowId} onClick={() => {

@@ -1,6 +1,6 @@
 // zod schemas for every FlowService input. IPC and MCP both validate through these.
 import { z } from 'zod';
-import { EDGE_TYPE_SLUGS, NODE_TYPE_SLUGS } from './registry';
+import { DEFAULT_EDGE_DIRECTION, EDGE_DIRECTION_SLUGS, EDGE_TYPE_SLUGS, NODE_TYPE_SLUGS } from './registry';
 
 const id = z.string().min(1).max(200);
 const finite = z.number().finite();
@@ -11,6 +11,7 @@ export const viewportSchema = z.object({ x: finite, y: finite, zoom: z.number().
 
 export const nodeTypeSchema = z.enum(NODE_TYPE_SLUGS);
 export const edgeTypeSchema = z.enum(EDGE_TYPE_SLUGS);
+export const edgeDirectionSchema = z.enum(EDGE_DIRECTION_SLUGS);
 
 export const createNodeSchema = z
   .object({
@@ -67,6 +68,7 @@ export const createEdgeSchema = z
     targetHandle: z.string().max(100).nullable().optional(),
     type: edgeTypeSchema.default('default'),
     label: z.string().max(1000).nullable().optional(),
+    direction: edgeDirectionSchema.default(DEFAULT_EDGE_DIRECTION),
     data: data.default({}),
   })
   .strict();
@@ -80,6 +82,7 @@ export const updateEdgeSchema = z
     targetHandle: z.string().max(100).nullable().optional(),
     type: edgeTypeSchema.optional(),
     label: z.string().max(1000).nullable().optional(),
+    direction: edgeDirectionSchema.optional(),
     data: data.optional(),
   })
   .strict();

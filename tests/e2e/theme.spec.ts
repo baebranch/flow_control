@@ -26,6 +26,10 @@ test('every island follows the colour mode and all island buttons are 38px', asy
     await node(page, 'Themed').click(); // show the node toolbar island too
 
     const expected = { dark: 'rgb(43, 48, 53)', light: 'rgb(248, 249, 250)' } as const;
+    const nodeColours = {
+      dark: { bg: 'rgb(43, 48, 53)', fg: 'rgb(222, 226, 230)' },
+      light: { bg: 'rgb(255, 255, 255)', fg: 'rgb(33, 37, 41)' },
+    } as const;
     for (const mode of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme: mode });
       await expect(page.locator('html')).toHaveAttribute('data-bs-theme', mode);
@@ -33,8 +37,9 @@ test('every island follows the colour mode and all island buttons are 38px', asy
       for (const selector of [...ISLANDS, '.react-flow__node-toolbar .island']) {
         expect(await background(page, selector), `${selector} in ${mode}`).toBe(expected[mode]);
       }
-      // Nodes are white in both modes, so their text is dark in both (it was unreadable in dark mode).
-      expect(await color(page, '.react-flow__node-card .card-body'), `node text in ${mode}`).toBe('rgb(33, 37, 41)');
+      // Nodes follow the colour mode: light text on a dark node in dark mode, dark text on a white node in light mode.
+      expect(await background(page, '.react-flow__node-card'), `node background in ${mode}`).toBe(nodeColours[mode].bg);
+      expect(await color(page, '.react-flow__node-card .card-body'), `node text in ${mode}`).toBe(nodeColours[mode].fg);
       // Button text uses the island foreground in both places.
       const fg = await color(page, '.designer-toolbar .island-btn');
       expect(await color(page, '.react-flow__controls-button')).toBe(fg);

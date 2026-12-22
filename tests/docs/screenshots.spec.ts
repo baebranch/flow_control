@@ -35,7 +35,7 @@ function buildDemo(dir: string): string {
 
   // Top level. Columns at x = 0, 260, 520; the top-right cell is left empty on purpose.
   const customer = step(root, 'Customer places order', 0, 27);
-  const api = card(root, 'Order API', 'Validates the cart and stores the order', 260, 0);
+  const api = card(root, 'Order API', 'Validates the cart and **stores** the order', 260, 0);
   const payments = sub(root, 'Payments', 'Card and wallet providers', 260, 215);
   const fulfilment = sub(root, 'Fulfilment', 'Pick, pack and ship', 520, 200);
   const notify = card(root, 'Notifications', 'Receipts by email and SMS', 0, 230);
@@ -47,7 +47,7 @@ function buildDemo(dir: string): string {
   // One level down, inside Fulfilment. Again nothing in the top-right cell.
   const inner = String(fulfilment.data.flowId);
   const pick = card(inner, 'Pick items', 'Walk the warehouse list', 0, 0);
-  const pack = card(inner, 'Pack', 'Box, weigh and label', 270, 0);
+  const pack = card(inner, 'Pack', '*Box*, weigh\nand label', 270, 0);
   const courier = card(inner, 'Courier booking', 'Reserve a pickup slot', 270, 200);
   const ship = card(inner, 'Ship', 'Hand over to the courier', 540, 200);
   link(inner, pick.id, pack.id, RIGHT_TO_LEFT);

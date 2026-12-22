@@ -5,7 +5,8 @@ import { createContext, useContext } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
 import type { NodeChangeset, EdgeChangeset } from '@xyflow/react';
 import type { FlowApi } from '../../../shared/api';
-import type { ChangeEvent, FlowRecord, HistoryState, ProjectInfo, Viewport } from '../../../shared/types';
+import type { ChangeEvent, EdgeDirection, FlowRecord, HistoryState, ProjectInfo, Viewport } from '../../../shared/types';
+import { DEFAULT_EDGE_DIRECTION } from '../../../shared/registry';
 import { toFlowEdge, toFlowNode, type FlowEdge, type FlowNode } from './convert';
 import { errorMessage } from '../api';
 
@@ -22,6 +23,7 @@ export interface DesignerState {
   history: HistoryState;
   highlighted: string[];
   newEdgeType: string;
+  newEdgeDirection: EdgeDirection;
   loading: boolean;
   error: string | null;
   /** Incremented whenever a different flow is loaded, so the canvas can restore its viewport. */
@@ -42,6 +44,7 @@ export interface DesignerActions {
   persistViewport(viewport: Viewport): void;
   deleteElements(nodeIds: string[], edgeIds: string[]): Promise<void>;
   setNewEdgeType(type: string): void;
+  setNewEdgeDirection(direction: EdgeDirection): void;
   setError(message: string | null): void;
   undo(): Promise<void>;
   redo(): Promise<void>;
@@ -98,6 +101,7 @@ export function createDesignerStore(api: FlowApi, options: { viewportDebounceMs?
       history: EMPTY_HISTORY,
       highlighted: [],
       newEdgeType: 'default',
+      newEdgeDirection: DEFAULT_EDGE_DIRECTION,
       loading: true,
       error: null,
       flowVersion: 0,
@@ -217,6 +221,10 @@ export function createDesignerStore(api: FlowApi, options: { viewportDebounceMs?
 
       setNewEdgeType(type) {
         set({ newEdgeType: type });
+      },
+
+      setNewEdgeDirection(direction) {
+        set({ newEdgeDirection: direction });
       },
 
       setError(message) {

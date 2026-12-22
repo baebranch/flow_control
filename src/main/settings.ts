@@ -14,8 +14,12 @@ const windowStateSchema = z.object({
   lastFlowId: z.string().nullable().default(null),
 });
 
+export const COLOR_MODES = ['system', 'light', 'dark'] as const;
+
 export const settingsSchema = z.object({
   version: z.literal(1).default(1),
+  /** Light or dark UI. "system" follows the OS setting. */
+  colorMode: z.enum(COLOR_MODES).default('system'),
   /** null means "use the platform default" (on when the tray is supported). */
   keepInTray: z.boolean().nullable().default(null),
   recentProjects: z.array(z.string()).default([]),

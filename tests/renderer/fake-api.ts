@@ -56,8 +56,8 @@ export function fakeApi() {
     getHistoryState: wrap('getHistoryState', () => service.getHistoryState()),
     undo: wrap('undo', () => service.undo() !== null),
     redo: wrap('redo', () => service.redo() !== null),
-    getSettings: wrap('getSettings', () => ({ keepInTray: true, traySupported: true, mcp: { enabled: false, port: 47615, authEnabled: false, token: null, allowedOrigins: [] } })),
-    updateSettings: wrap('updateSettings', () => ({ keepInTray: true, traySupported: true, mcp: { enabled: false, port: 47615, authEnabled: false, token: null, allowedOrigins: [] } })),
+    getSettings: wrap('getSettings', () => ({ colorMode: 'system' as const, keepInTray: true, traySupported: true, mcp: { enabled: false, port: 47615, authEnabled: false, token: null, allowedOrigins: [] } })),
+    updateSettings: wrap('updateSettings', () => ({ colorMode: 'system' as const, keepInTray: true, traySupported: true, mcp: { enabled: false, port: 47615, authEnabled: false, token: null, allowedOrigins: [] } })),
     getMcpStatus: wrap('getMcpStatus', () => ({ enabled: false, running: false, port: 47615, url: 'http://127.0.0.1:47615/mcp', authEnabled: false, error: null })),
     copyMcpConfig: wrap('copyMcpConfig', () => '{}'),
     onChanged: (l: (e: ChangeEvent) => void) => {

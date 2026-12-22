@@ -14,6 +14,7 @@ import type {
 import type {
   AppSettingsView,
   ChangeEvent,
+  ColorModeSetting,
   EdgeRecord,
   FlowContents,
   FlowRecord,
@@ -28,6 +29,7 @@ import type {
 } from './types';
 
 export interface SettingsPatch {
+  colorMode?: ColorModeSetting;
   keepInTray?: boolean;
   mcp?: { enabled?: boolean; port?: number; authEnabled?: boolean; regenerateToken?: boolean; allowedOrigins?: string[] };
 }

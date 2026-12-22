@@ -41,7 +41,10 @@ export function toMermaid({ flow, nodes, edges }: FlowContents): string {
     const s = alias.get(e.source);
     const t = alias.get(e.target);
     if (!s || !t) continue;
-    lines.push(e.label ? `  ${s} -->|"${mermaidText(e.label)}"| ${t}` : `  ${s} --> ${t}`);
+    // Mermaid draws what the canvas shows. It has no one-sided "<--", so an arrow at the source is written target --> source.
+    const [from, to] = e.direction === 'backward' ? [t, s] : [s, t];
+    const link = e.direction === 'none' ? '---' : e.direction === 'both' ? '<-->' : '-->';
+    lines.push(e.label ? `  ${from} ${link}|"${mermaidText(e.label)}"| ${to}` : `  ${from} ${link} ${to}`);
   }
   if (nodes.length > 0) lines.push(`%% ids: ${nodes.map((n) => `${alias.get(n.id)}=${n.id}`).join(' ')}`);
   return lines.join('\n');
@@ -63,7 +66,8 @@ export function toOutline({ flow, nodes, edges }: FlowContents): string {
     const body = typeof n.data.body === 'string' && n.data.body.trim() ? `: ${n.data.body.trim().replace(/\s+/g, ' ').slice(0, 200)}` : '';
     lines.push(parts.join(', ') + body);
     for (const e of edges.filter((e) => e.source === n.id)) {
-      lines.push(`    -> ${name(e.target)}${e.label ? ` [${e.label}]` : ''} (edge ${e.id})`);
+      const arrow = { none: '--', forward: '->', backward: '<-', both: '<->' }[e.direction];
+      lines.push(`    ${arrow} ${name(e.target)}${e.label ? ` [${e.label}]` : ''} (edge ${e.id})`);
     }
   }
   return lines.join('\n');

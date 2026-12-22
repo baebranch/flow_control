@@ -40,6 +40,7 @@ const none = z.tuple([]);
 
 const settingsPatchSchema = z
   .object({
+    colorMode: z.enum(['system', 'light', 'dark']).optional(),
     keepInTray: z.boolean().optional(),
     mcp: z
       .object({

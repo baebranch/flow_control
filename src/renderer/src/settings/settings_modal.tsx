@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Form, InputGroup, Modal } from 'react-bootstrap';
-import type { AppSettingsView, McpStatus } from '../../../shared/types';
+import type { AppSettingsView, ColorModeSetting, McpStatus } from '../../../shared/types';
 import { errorMessage, getApi } from '../api';
 
 export default function SettingsModal({ show, onClose }: { show: boolean; onClose: () => void }) {
@@ -53,6 +53,17 @@ export default function SettingsModal({ show, onClose }: { show: boolean; onClos
         {error && <Alert variant="danger">{error}</Alert>}
         {settings && (
           <>
+            <h6>Appearance</h6>
+            <Form.Group controlId="settings-color-mode">
+              <Form.Label>Colour mode</Form.Label>
+              <Form.Select style={{ maxWidth: 260 }} value={settings.colorMode} onChange={(e) => void update({ colorMode: e.target.value as ColorModeSetting })}>
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </Form.Select>
+              <Form.Text muted>System follows your operating system&apos;s light or dark setting.</Form.Text>
+            </Form.Group>
+            <hr />
             <h6>Window behaviour</h6>
             <Form.Check
               type="switch"
