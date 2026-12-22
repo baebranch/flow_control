@@ -1,0 +1,208 @@
+name: Build and release
+
+# Every push to main and every pull request is built and tested on Windows and Linux.
+# A push to main also publishes a GitHub release when package.json has a version that has
+# no tag yet (see the "release" job). Bumping the version is how a release is requested.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# New pushes cancel older runs of the same branch or PR, but never a run on main, which may be releasing.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Ubuntu 24.04 blocks unprivileged user namespaces, which Chromium's sandbox needs.
+      # Relax it on the runner rather than disabling the sandbox in the app.
+      - name: Allow Chromium sandbox (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apt-get update
+          sudo apt-get install -y xvfb libfuse2t64 || sudo apt-get install -y xvfb libfuse2
+
+      - name: Tool versions
+        run: node --version && npm --version
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+
+      - name: End-to-end tests (Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:e2e
+
+      - name: End-to-end tests (Linux, xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -- npm run test:e2e
+
+      - name: Package
+        run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # The portable .exe is a launcher that unpacks and starts the app as a child process,
+      # so Playwright drives win-unpacked (the same app.asar). The portable file itself is
+      # checked over MCP with scripts/mcp-smoke.mjs.
+      - name: Packaged smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:FLOW_CONTROL_EXECUTABLE = (Resolve-Path 'release/win-unpacked/flow-control.exe').Path
+          npx playwright test -g "first start|MCP tool call"
+          Remove-Item Env:FLOW_CONTROL_EXECUTABLE
+
+          $exe = (Get-ChildItem release -Filter '*-portable.exe' | Select-Object -First 1).FullName
+          $data = Join-Path $env:RUNNER_TEMP 'fc-portable'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          '{"mcp":{"enabled":true,"port":47615}}' | Set-Content (Join-Path $data 'settings.json')
+          $env:FLOW_CONTROL_DATA_DIR = $data
+          Start-Process -FilePath $exe
+          for ($i = 0; $i -lt 120; $i++) { try { if ((Invoke-WebRequest http://127.0.0.1:47615/health -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { break } } catch {}; Start-Sleep 1 }
+          node scripts/mcp-smoke.mjs 47615
+          $code = $LASTEXITCODE
+          Get-Process -Name 'flow-control' -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit $code
+
+      - name: Packaged smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          FLOW_CONTROL_EXECUTABLE="$PWD/release/linux-unpacked/flow-control" \
+            xvfb-run --auto-servernum -- npx playwright test -g "first start|MCP tool call"
+
+          APPIMAGE=$(ls release/*.AppImage | head -n1)
+          chmod +x "$APPIMAGE"
+          DATA="$RUNNER_TEMP/fc-appimage"
+          mkdir -p "$DATA"
+          echo '{"mcp":{"enabled":true,"port":47615}}' > "$DATA/settings.json"
+          FLOW_CONTROL_DATA_DIR="$DATA" xvfb-run --auto-servernum -- "$PWD/$APPIMAGE" &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:47615/health && break; sleep 1; done
+          node scripts/mcp-smoke.mjs 47615
+          code=$?
+          pkill -f flow-control || true
+          exit $code
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-control-${{ runner.os }}
+          path: |
+            release/*.exe
+            release/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results-${{ runner.os }}
+          path: test-results/
+
+  # Runs only on pushes to main, and only after both builds passed.
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag and the release
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Work out whether this version still needs a release
+        id: version
+        run: |
+          VERSION=$(jq -r .version package.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No release::v$VERSION already exists. Bump the version in package.json to publish a new release."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            if [[ "$VERSION" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          fi
+
+      # Fails the job (and so the release) when CHANGELOG.md has no section for this version.
+      - name: Release notes from CHANGELOG.md
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          node scripts/release-notes.ts "${{ steps.version.outputs.version }}" > release-notes.md
+          PREVIOUS=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>/dev/null || true)
+          {
+            echo
+            echo "---"
+            echo "**Downloads:** \`Flow-Control-${{ steps.version.outputs.version }}-win-x64-portable.exe\` (Windows, no installer) and \`Flow-Control-${{ steps.version.outputs.version }}-linux-x64.AppImage\` (Linux, \`chmod +x\` first). Check them against \`SHA256SUMS.txt\`. The Windows build is not code-signed, so SmartScreen may warn on first run."
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full changelog:** https://github.com/${{ github.repository }}/compare/$PREVIOUS...v${{ steps.version.outputs.version }}"
+            fi
+          } >> release-notes.md
+          cat release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Download the builds
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: flow-control-*
+          path: dist
+          merge-multiple: true
+
+      - name: Assemble the release files
+        if: steps.version.outputs.publish == 'true'
+        working-directory: dist
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          # Fail loudly if a platform's file is missing or misnamed instead of publishing half a release.
+          test -f "Flow-Control-$VERSION-win-x64-portable.exe"
+          test -f "Flow-Control-$VERSION-linux-x64.AppImage"
+          sha256sum Flow-Control-* > SHA256SUMS.txt
+          ls -l
+          cat SHA256SUMS.txt
+
+      - name: Publish the GitHub release
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          FLAGS=()
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+          gh release create "v$VERSION" dist/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Flow Control $VERSION" \
+            --notes-file release-notes.md \
+            "${FLAGS[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}

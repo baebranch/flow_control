@@ -1,38 +1,131 @@
 {
-  "name": "vite-react-flow-template",
-  "version": "0.0.0",
+  "name": "flow-control",
+  "productName": "Flow Control",
+  "version": "0.2.0",
+  "description": "Design, architect and visualize systems and processes as nested flows.",
   "type": "module",
+  "main": "./out/main/index.js",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Brian Branch",
+  "homepage": "https://github.com/baebranch/flow_control#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baebranch/flow_control.git"
+  },
+  "bugs": {
+    "url": "https://github.com/baebranch/flow_control/issues"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "preview": "vite preview"
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "package": "npm run build && electron-builder --publish never",
+    "package:win": "npm run build && electron-builder --win --publish never",
+    "package:linux": "npm run build && electron-builder --linux --publish never",
+    "release:notes": "node scripts/release-notes.ts",
+    "docs:screenshots": "npm run build && playwright test -c playwright.docs.config.ts"
   },
   "dependencies": {
-    "bootstrap": "^5.3.3",
-    "bootstrap-icons": "^1.11.3",
-    "graphql": "^16.9.0",
-    "graphql-request": "^7.1.0",
-    "react": "^18.2.0",
-    "react-bootstrap": "^2.10.4",
-    "react-dom": "^18.2.0",
-    "react-flow-renderer": "^10.3.17",
-    "react-router-dom": "^6.25.1",
-    "reactflow": "^11.11.4",
-    "uuid": "^10.0.0"
+    "@dagrejs/dagre": "^3.1.5",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
   },
-  "license": "MIT",
   "devDependencies": {
-    "@types/react": "^18.2.53",
-    "@types/react-dom": "^18.2.18",
-    "@types/uuid": "^10.0.0",
-    "@typescript-eslint/eslint-plugin": "^6.20.0",
-    "@typescript-eslint/parser": "^6.20.0",
-    "@vitejs/plugin-react": "^4.2.1",
-    "eslint": "^8.56.0",
-    "eslint-plugin-react-hooks": "^4.6.0",
-    "eslint-plugin-react-refresh": "^0.4.5",
-    "typescript": "^5.3.3",
-    "vite": "^5.0.12"
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@xyflow/react": "^13.1.0",
+    "bootstrap": "^5.3.9",
+    "bootstrap-icons": "^1.13.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "jsdom": "^29.1.1",
+    "react": "^18.3.1",
+    "react-bootstrap": "^2.10.10",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.0"
+  },
+  "build": {
+    "appId": "com.flowcontrol.app",
+    "productName": "Flow Control",
+    "executableName": "flow-control",
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/icons",
+        "to": "icons",
+        "filter": [
+          "**/*",
+          "!source/**"
+        ]
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "flow",
+        "name": "Flow Control Project",
+        "description": "Flow Control project",
+        "mimeType": "application/x-flow-control"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "resources/icons/icon.png"
+    },
+    "portable": {
+      "artifactName": "Flow-Control-${version}-win-x64-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "resources/icons/icon.png",
+      "category": "Office",
+      "maintainer": "Brian Branch",
+      "artifactName": "Flow-Control-${version}-linux-x64.${ext}"
+    }
   }
 }

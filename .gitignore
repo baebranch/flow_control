@@ -12,12 +12,6 @@ dist
 dist-ssr
 *.local
 
-*.pyc
-.venv/*
-dist/*.exe
-build/*
-*.db
-settings.p
 
 # Editor directories and files
 !.vscode/extensions.json
@@ -28,3 +22,15 @@ settings.p
 *.njsproj
 *.sln
 *.sw?
+# Local archives and editor settings
+source.tar
+source.tar.gz
+source.zip
+.vscode/settings.json
+out/
+release/
+coverage/
+test-results/
+playwright-report/
+logs-*.txt
+.local-data/

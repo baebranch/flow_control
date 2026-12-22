@@ -1,0 +1,236 @@
+.react-flow-parent {
+  width: 100%;
+  height: 100%;
+}
+
+/* Keep React Flow's own pieces on the island palette (see index.css). */
+.react-flow {
+  --xy-controls-button-background-color: transparent;
+  --xy-controls-button-background-color-hover: var(--island-hover);
+  --xy-controls-button-color: var(--island-fg);
+  --xy-controls-button-color-hover: var(--island-fg);
+  --xy-controls-button-border-color: transparent;
+  --xy-controls-box-shadow: var(--island-shadow);
+  --xy-minimap-background-color: var(--island-bg);
+  --xy-minimap-mask-background-color: var(--minimap-mask);
+  --xy-minimap-node-background-color: var(--minimap-node);
+}
+
+/* ----- Toolbar row (top left) ----- */
+
+.designer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.designer-toolbar .breadcrumb {
+  height: var(--island-btn-size);
+  align-items: center;
+  margin: 0;
+  padding: 0 0.75rem;
+  flex-wrap: nowrap;
+}
+
+.designer-toolbar .breadcrumb-item,
+.designer-toolbar .breadcrumb-item::before {
+  color: var(--island-muted);
+}
+
+.designer-toolbar .breadcrumb-item a {
+  color: var(--island-fg);
+  text-decoration: none;
+}
+
+.designer-toolbar .breadcrumb-item a:hover {
+  text-decoration: underline;
+}
+
+.designer-toolbar .breadcrumb-item.active {
+  color: var(--island-fg);
+  font-weight: 600;
+}
+
+/* ----- Controls (bottom left): same island, same 38px buttons ----- */
+
+/* The container is an island (same inset, gap, border and radius as .island in index.css).
+   The buttons get the shared button style from index.css; only React Flow's own overrides are reset here. */
+.react-flow__controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--island-gap);
+  padding: var(--island-pad);
+  background-color: var(--island-bg);
+  border: 1px solid var(--island-border);
+  border-radius: var(--island-radius);
+  overflow: visible;
+}
+
+.react-flow__controls-button {
+  box-sizing: border-box;
+  border: 0;
+  border-bottom: 0;
+  background-color: transparent;
+}
+
+/* React Flow's own icons are SVGs; size them like our 16px icon-font glyphs. */
+.react-flow__controls-button svg {
+  width: 14px;
+  height: 14px;
+  max-width: 14px;
+  max-height: 14px;
+  fill: currentColor;
+}
+
+/* Order inside the controls island (top to bottom): lock, fit, zoom out, zoom in, undo, redo, new node. */
+.react-flow__controls-interactive {
+  order: 2;
+}
+.react-flow__controls-fitview {
+  order: 3;
+}
+.react-flow__controls-zoomout {
+  order: 4;
+}
+.react-flow__controls-zoomin {
+  order: 5;
+}
+.n-undo {
+  order: 6;
+}
+.n-redo {
+  order: 7;
+}
+.n-node {
+  order: 8;
+}
+
+/* ----- Side panel (top right) ----- */
+
+/* .island.island-panel: index.css loads after this file, so the base .island rules would win otherwise. */
+.island.island-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 280px;
+  /* No gap: the collapsed body is a zero-height child, and a gap would add extra space below the header. */
+  gap: 0;
+}
+
+/* The whole header bar is one button that expands and collapses the panel. */
+.island-btn.island-panel-header {
+  width: 100%;
+  justify-content: space-between;
+  padding: 0 0.75rem;
+  font-weight: 600;
+}
+
+.island-panel-header .grip {
+  flex: none;
+  font-size: 1rem;
+}
+
+/* The chevron points up when open and turns down when collapsed. */
+.island-panel-header .chevron {
+  transition: transform 0.2s ease;
+}
+
+.island-panel-header[aria-expanded='false'] .chevron {
+  transform: rotate(180deg);
+}
+
+/* Collapse animation: the body stays mounted and its row animates between 0fr and 1fr.
+   Closed content is visibility:hidden (after the animation), so it cannot be focused or read. */
+.island-panel-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.island-panel-collapse.open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 0.2s ease, visibility 0s linear 0s;
+}
+
+.island-panel-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island-panel-collapse,
+  .island-panel-collapse.open,
+  .island-panel-header .chevron {
+    transition: none;
+  }
+}
+
+.island-panel-body {
+  padding: 0.25rem 0.75rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.island-panel-body p {
+  margin: 0.25rem 0;
+}
+
+.island-panel-body .form-label {
+  margin-bottom: 0.15rem;
+  color: var(--island-muted);
+}
+
+.island-panel-body .form-select,
+.island-panel-body .form-control {
+  height: var(--island-btn-size);
+  background-color: var(--island-control-bg);
+  color: var(--island-fg);
+}
+
+.island-panel-body .island-btn {
+  margin-top: 0.5rem;
+}
+
+.island-panel-body hr {
+  margin: 0.5rem 0;
+  border-color: var(--island-border);
+  opacity: 1;
+}
+
+.panel-muted {
+  color: var(--island-muted);
+}
+
+/* ----- Minimap and attribution ----- */
+
+.react-flow__minimap {
+  border: 1px solid var(--island-border);
+  border-radius: var(--island-radius);
+  box-shadow: var(--island-shadow);
+  overflow: hidden;
+}
+
+.react-flow__attribution {
+  background: transparent;
+}
+
+.react-flow__attribution a {
+  color: var(--island-muted);
+}
+
+/* ----- Misc ----- */
+
+/* Edges of nested (sub) nodes must draw above their parent node. */
+#root > div > div > div.react-flow__renderer > div > div > svg:first-child {
+  z-index: 1002 !important;
+  position: relative;
+}
+
+.react-flow__handle {
+  padding: 3px !important;
+}
+
+.form-label {
+  text-transform: capitalize;
+}

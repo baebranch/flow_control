@@ -1,0 +1,126 @@
+// Types shared by the main process, preload and renderer.
+
+export type Actor = 'user' | 'ai' | 'connector';
+
+export interface Viewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface ProjectMeta {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  schemaVersion: number;
+}
+
+export interface ProjectInfo extends ProjectMeta {
+  filePath: string;
+}
+
+export interface FlowRecord {
+  id: string;
+  /** The subflow node that owns this flow. Null for the root flow. */
+  parentNodeId: string | null;
+  /** The flow containing parentNodeId. Null for the root flow. */
+  parentFlowId: string | null;
+  name: string;
+  description: string;
+  viewport: Viewport | null;
+  isRoot: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NodeRecord {
+  id: string;
+  flowId: string;
+  /** Parent node for nested (sub) nodes inside the same flow. */
+  parentId: string | null;
+  type: string;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EdgeRecord {
+  id: string;
+  flowId: string;
+  source: string;
+  target: string;
+  sourceHandle: string | null;
+  targetHandle: string | null;
+  type: string;
+  label: string | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FlowContents {
+  flow: FlowRecord;
+  nodes: NodeRecord[];
+  edges: EdgeRecord[];
+}
+
+export interface HistoryState {
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+}
+
+export interface ChangeEvent {
+  projectId: string;
+  actor: Actor;
+  op: string;
+  flowIds: string[];
+  nodeIds: string[];
+  edgeIds: string[];
+  history: HistoryState;
+}
+
+export interface SearchHit {
+  nodeId: string;
+  flowId: string;
+  flowName: string;
+  type: string;
+  text: string;
+}
+
+export interface RecentProject {
+  filePath: string;
+  name: string | null;
+  exists: boolean;
+}
+
+export interface McpStatus {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  url: string;
+  authEnabled: boolean;
+  error: string | null;
+}
+
+export interface AppSettingsView {
+  keepInTray: boolean;
+  traySupported: boolean;
+  mcp: {
+    enabled: boolean;
+    port: number;
+    authEnabled: boolean;
+    token: string | null;
+    allowedOrigins: string[];
+  };
+}
+
+export type WindowContext =
+  | { view: 'picker' }
+  | { view: 'project'; project: ProjectInfo; lastFlowId: string | null };

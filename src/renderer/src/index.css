@@ -1,0 +1,133 @@
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+}
+
+/* ----- Island palette: one set of colours per theme (data-bs-theme is set by theme.ts) ----- */
+
+:root,
+[data-bs-theme='light'] {
+  --island-bg: #f8f9fa;
+  --island-fg: #495057;
+  --island-muted: #6c757d;
+  --island-hover: #e9ecef;
+  --island-active: #dee2e6;
+  --island-border: rgba(0, 0, 0, 0.08);
+  --island-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  --island-control-bg: #ffffff;
+  --minimap-node: #adb5bd;
+  --minimap-mask: rgba(0, 0, 0, 0.06);
+}
+
+[data-bs-theme='dark'] {
+  --island-bg: #2b3035;
+  --island-fg: #dee2e6;
+  --island-muted: #adb5bd;
+  --island-hover: #373b3e;
+  --island-active: #495057;
+  --island-border: rgba(255, 255, 255, 0.1);
+  --island-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --island-control-bg: #212529;
+  --minimap-node: #6c757d;
+  --minimap-mask: rgba(255, 255, 255, 0.05);
+}
+
+/* Every island button is the size of a default Bootstrap button (38px), like the top-left toolbar. */
+:root {
+  --island-btn-size: 38px;
+  --island-radius: 0.375rem;
+  /* Buttons sit inside the island with a small inset, so each one keeps its own rounded corners. */
+  --island-pad: 3px;
+  --island-gap: 2px;
+}
+
+/* ----- Islands ----- */
+
+.island {
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--island-bg);
+  color: var(--island-fg);
+  border: 1px solid var(--island-border);
+  border-radius: var(--island-radius);
+  box-shadow: var(--island-shadow);
+  padding: var(--island-pad);
+  gap: var(--island-gap);
+}
+
+/* One button style for every island: our own buttons and React Flow's control buttons. */
+.island-btn,
+.react-flow__controls-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: var(--island-btn-size);
+  min-width: var(--island-btn-size);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--island-radius);
+  background: transparent;
+  color: var(--island-fg);
+  font-size: 1rem;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.island-btn:hover:not(:disabled),
+.react-flow__controls-button:hover:not(:disabled) {
+  background-color: var(--island-hover);
+}
+
+.island-btn:active:not(:disabled),
+.react-flow__controls-button:active:not(:disabled) {
+  background-color: var(--island-active);
+}
+
+.island-btn:focus-visible,
+.react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+}
+
+.island-btn:disabled,
+.react-flow__controls-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Icon-only buttons are square. React Flow's control buttons only ever hold an icon. */
+.island-btn.icon,
+.react-flow__controls-button {
+  width: var(--island-btn-size);
+  padding: 0;
+}
+
+.island-btn > i,
+.react-flow__controls-button > i {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* A button that sits inside a panel body and needs to look like a button. */
+.island-btn.filled {
+  background-color: var(--island-hover);
+}
+
+.island-btn.filled:hover:not(:disabled) {
+  background-color: var(--island-active);
+}
+
+.island-btn.danger {
+  color: var(--bs-danger-text-emphasis);
+}

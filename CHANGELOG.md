@@ -1,0 +1,98 @@
+# Changelog
+
+All notable changes to Flow Control are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Releases are published automatically when a push to `main` contains a new version in
+`package.json`. The notes for a release are the matching section of this file, so every
+version needs an entry here before it is merged. See [Releasing](README.md#releasing).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-21
+
+Flow Control is now a standalone Electron desktop app. The Python server and pywebview
+shell are gone. **Data from 0.1.0 is not migrated:** 0.2.0 starts with an empty project list.
+
+### Added
+
+- Single-file downloads: a portable `.exe` for Windows (x64) and an AppImage for Linux (x64).
+- Projects: each project is one `.flow` file (an SQLite database) that you can keep anywhere,
+  for example in a synced folder. This replaces workspaces.
+  - Several projects open at once, each in its own window. Opening a project that is already
+    open focuses its window.
+  - Project picker with recent projects, New project, Create as…, Open… and Save as….
+  - Window positions and the last viewed flow are restored on the next start.
+- Tray icon with New, Open, Recent, Show all windows and MCP controls. A setting keeps the app
+  running in the tray when the last window closes (on by default where the desktop has a tray).
+- Opening a `.flow` file from the command line, or launching a second copy, hands the file
+  to the running instance.
+- Built-in MCP server so AI clients such as Kiro and Claude Desktop can read and edit open flows.
+  - Streamable HTTP at `/mcp` and the older HTTP+SSE transport at `/sse`, on `127.0.0.1` only.
+  - Off until enabled in Settings. Optional bearer token. Requests that carry a browser `Origin`
+    header or a non-loopback `Host` are always rejected.
+  - 19 tools (list, read, describe as Mermaid or outline, search, create, update, move, connect,
+    delete, auto-layout, undo, redo) and `flow://` resources. Tools carry read-only and
+    destructive hints so a client can ask for approval.
+  - Nodes changed by an AI client are highlighted briefly.
+- Undo and redo for every change, including AI edits (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, and buttons).
+- Edge labels, an edge type editor, and a choice of type for new edges.
+- Changing a node's type from the edit dialog.
+- Auto layout for a flow.
+- Settings dialog (tray behaviour, MCP server, port and token).
+- Light and dark themes that follow the operating system, with one consistent style for the
+  toolbar, controls, node actions and details panel, and an animated details panel.
+
+### Changed
+
+- Upgraded to React Flow 13 (`@xyflow/react`) and refreshed all dependencies.
+  `npm audit` reports no vulnerabilities in the production dependencies.
+- Dragging or resizing a node saves once when you let go, as a single undo step, instead of
+  sending a request for every mouse move.
+- Node and edge types are defined in code instead of database tables.
+- Subflows are linked to their parent node, so breadcrumbs and deletes are exact.
+- Navigation between flows is driven by one store instead of an effect that reloaded whenever
+  its own state changed. This replaces the code behind the "update node loop" in the old TODO list.
+- Data lives in the operating system's application data folder
+  (`%APPDATA%\Flow Control` on Windows, `~/.config/Flow Control` on Linux).
+  Set `FLOW_CONTROL_DATA_DIR` to use another folder.
+
+### Fixed
+
+- Rows created in the same session no longer share one default id and timestamp.
+- Deleting a node that no longer exists reports an error instead of crashing.
+- Deleting a subflow removes the flows nested inside it at every level.
+- Node and edge data is stored as plain JSON instead of encoded strings, and nothing builds
+  queries from user text any more, so names containing quotes work.
+
+### Removed
+
+- The Python GraphQL server, the pywebview window, PyInstaller packaging and the 7-second
+  start-up wait.
+- The workspace model and the old `data/application.db`. The Python app is still available
+  at the [0.1.0 release](https://github.com/baebranch/flow_control/releases/tag/v0.1.0).
+
+### Security
+
+- The old local GraphQL endpoint had no authentication and allowed any web page to read and
+  delete data. It no longer exists.
+- Settings are stored as JSON instead of a pickle file.
+- The window runs sandboxed with context isolation, a strict Content Security Policy,
+  navigation and new-window blocking, and validated IPC.
+
+## [0.1.0] - 2025-01-02
+
+First release: a Python desktop app (aiohttp + GraphQL server in a pywebview window, built with
+PyInstaller) for drawing nested flow diagrams with React Flow.
+
+### Added
+
+- Workspaces, each with a default flow.
+- Card, source, input, output, default and subflow nodes, edges, and nested nodes.
+- Subflow nodes that open a nested flow, with breadcrumb navigation.
+- Edit and delete for nodes and edges, and a details panel for the selection.
+
+[Unreleased]: https://github.com/baebranch/flow_control/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/baebranch/flow_control/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/baebranch/flow_control/releases/tag/v0.1.0

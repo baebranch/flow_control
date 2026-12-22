@@ -4,108 +4,48 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Build App",
-      "type": "shell",
-      "dependsOn": [
-        "Build React App",
-        "Build Python App"
-      ],
-      "dependsOrder": "sequence",
-      "command": "xcopy",
-      "args": [
-        "/E",
-        "/I",
-        "server\\gql",
-        "dist\\gql",
-        "/y",
-        "&&",
-        "copy",
-        "desktop\\splash.html",
-        "dist",
-        "/y",
-        "&&",
-        "mkdir",
-        "dist\\data", 
-      ],
+      "label": "Package Windows portable exe",
+      "detail": "Builds and writes release\\Flow-Control-<version>-win-x64-portable.exe",
+      "type": "npm",
+      "script": "package:win",
+      "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "Build Python App",
-      "type": "shell",
-      "command": ".venv\\Scripts\\activate.bat && pyinstaller",
-      "args": [
-        "--onefile",
-        "--noconsole",
-        "--icon=favicon.ico",
-        // "flow.py",
-        "flow.pyw"
-      ],
+      "label": "Build Electron app",
+      "detail": "electron-vite build into out/",
+      "type": "npm",
+      "script": "build",
+      "group": { "kind": "build", "isDefault": true },
       "problemMatcher": []
     },
     {
-      "label": "Build React App",
-      "type": "shell",
-      "command": "npm",
-      "args": [
-        "run",
-        "build"
-      ],
-      "problemMatcher": []
-    },
-    {
-      "label": "Node & Edge Type Seeder",
-      "type": "shell",
-      "command": "python",
-      "args": [
-        "-m",
-        "server.db.seed_types"
-      ],
-      "problemMatcher": []
-    },
-    {
-      "label": "Start React Dev",
-      "type": "shell",
-      "command": "npm",
-      "args": [
-        "run",
-        "dev"
-      ],
+      "label": "Electron dev",
+      "detail": "electron-vite dev with hot reload",
+      "type": "npm",
+      "script": "dev",
       "isBackground": true,
-      "problemMatcher": {
-        "owner": "custom",
-        "pattern": [
-          {
-            "regexp": "^(ERROR|WARNING)\\s+(.*)$",
-            "severity": 1,
-            "message": 2
-          },
-          {
-            "regexp": "^\\s+at\\s+(.*):(\\d+):(\\d+)$",
-            "file": 1,
-            "line": 2,
-            "column": 3
-          }
-        ],
-        "background": {
-          "activeOnStart": true,
-          "beginsPattern": "starting dev server",
-          "endsPattern": "ready in"
-        }
-      }
+      "problemMatcher": []
     },
     {
-      "label": "Stop React Dev",
-      "command": "echo ${input:terminate}",
-      "type": "shell",
+      "label": "Unit tests",
+      "type": "npm",
+      "script": "test",
+      "group": "test",
       "problemMatcher": []
-    }   
-  ],
-  "inputs": [
+    },
     {
-      "id": "terminate",
-      "type": "command",
-      "command": "workbench.action.tasks.terminate",
-      "args": "Start React Dev"
+      "label": "E2E tests",
+      "type": "npm",
+      "script": "test:e2e",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Lint and typecheck",
+      "type": "shell",
+      "command": "npm run lint && npm run typecheck",
+      "problemMatcher": ["$tsc"]
     }
   ]
 }
