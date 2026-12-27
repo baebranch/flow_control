@@ -53,16 +53,8 @@ div.react-flow__node.react-flow__node-flow {
   padding-right: 28px;
 }
 
-.template-compact .kind-icon {
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-/* Compact: the body is the whole node. Pad it like a card body, centre it vertically and leave room for the corner icon. */
+/* Compact: the body is the whole node. Pad it like a card body, top and left aligned, with room for the corner icon. */
 .template-compact .node-label {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
   padding: 8px 30px 8px 15px;
 }
 
