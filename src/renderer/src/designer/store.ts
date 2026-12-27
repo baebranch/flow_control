@@ -279,6 +279,11 @@ export function useDesigner<T>(selector: (state: DesignerState & DesignerActions
   return useStore(useDesignerContext().store, selector);
 }
 
+/** True inside a project window. Components shared with the project picker check this before using the designer hooks. */
+export function useHasDesigner(): boolean {
+  return useContext(DesignerContext) !== null;
+}
+
 export function useDesignerStore(): DesignerStore {
   return useDesignerContext().store;
 }

@@ -5,7 +5,11 @@ import type {
   CreateEdgeInput,
   CreateNodeInput,
   CreateProjectInput,
+  ExportOptions,
+  FileSubflowInput,
+  ImportFlowInput,
   KindColorsInput,
+  LayoutSettingsInput,
   MoveNodesInput,
   UpdateEdgeInput,
   UpdateFlowInput,
@@ -17,10 +21,13 @@ import type {
   ChangeEvent,
   ColorModeSetting,
   EdgeRecord,
+  ExportResult,
   FlowContents,
   FlowRecord,
   HistoryState,
+  ImportSummary,
   KindColors,
+  LayoutSettings,
   McpStatus,
   NodeRecord,
   ProjectMeta,
@@ -68,6 +75,21 @@ export interface FlowApi {
   updateEdge(input: UpdateEdgeInput): Promise<EdgeRecord>;
   deleteEdges(ids: string[]): Promise<string[]>;
   applyLayout(flowId: string): Promise<void>;
+  /** Auto-layout inputs stored in the project that owns the flow. */
+  getLayoutSettings(flowId?: string): Promise<LayoutSettings>;
+  setLayoutSettings(input: LayoutSettingsInput, flowId?: string): Promise<LayoutSettings>;
+  /** Makes a flow match the given content by id, in one undo step. */
+  importFlow(input: ImportFlowInput): Promise<ImportSummary>;
+  /** Canonical content of a flow (no timestamps) and its hash. */
+  exportFlow(flowId?: string, options?: ExportOptions): Promise<ExportResult>;
+  /** Shows an open dialog for a .flow file. Resolves null if cancelled. */
+  chooseFlowFile(): Promise<string | null>;
+  /** Creates a node whose subflow is the root flow of another project file. Edits inside it are written to that file. */
+  linkSubflow(input: FileSubflowInput): Promise<NodeRecord>;
+  /** Creates a node holding a copy of another project file's content. */
+  copyFileAsSubflow(input: FileSubflowInput): Promise<NodeRecord>;
+  /** Replaces a linked node's link with a copy of the linked file's content. */
+  embedLink(nodeId: string): Promise<NodeRecord>;
   search(query: string): Promise<SearchHit[]>;
   /** Highlight colour per node kind for this project (defaults filled in). */
   getKindColors(): Promise<KindColors>;
@@ -118,6 +140,14 @@ export const INVOKE_METHODS = [
   'updateEdge',
   'deleteEdges',
   'applyLayout',
+  'getLayoutSettings',
+  'setLayoutSettings',
+  'importFlow',
+  'exportFlow',
+  'chooseFlowFile',
+  'linkSubflow',
+  'copyFileAsSubflow',
+  'embedLink',
   'search',
   'getKindColors',
   'setKindColors',

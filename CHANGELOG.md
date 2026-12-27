@@ -10,8 +10,14 @@ version needs an entry here before it is merged. See [Releasing](README.md#relea
 
 ## [Unreleased]
 
-**Project files are upgraded when this version opens them** (schema version 3). A copy of the
-old file is saved next to it as `name.flow.v2.bak` first. Undo history is cleared by the upgrade.
+## [0.4.0] - 2026-12-27
+
+Flow-chart node kinds, subflows that live in other `.flow` files, and charts that can be
+regenerated with the same ids and compared by hash.
+
+**Project files are upgraded when this version opens them** (schema version 4). A copy of the
+old file is saved next to it first as `name.flow.v<N>.bak`, where N is its old schema version.
+Upgrading a file from schema version 2 or older clears its undo history.
 
 ### Changed
 
@@ -24,17 +30,42 @@ old file is saved next to it as `name.flow.v2.bak` first. Undo history is cleare
   from is the edge's source and the node you drop on is its target. Existing edges are moved to the
   matching side.
 - Hiding a section keeps its content. Turning the subflow section off deletes its child flow
-  and everything in it (undoable).
+  and everything in it (undoable). On a linked subflow it removes only the link.
+- A subflow created with a chosen node id gets the child flow id `<node id>.flow`, and a project
+  created with a chosen id gets the root flow id `<id>.root`, so rebuilt projects keep their ids.
+- Nodes, edges and flows created in the same millisecond are always listed in the order they were
+  created. Before, their order was undefined, which changed `describe_flow` aliases and auto-layout.
+- Auto-layout reads its settings (direction, spacing, default node size) from the project file.
+  MCP `apply_layout` without `direction` now uses the stored direction (TB unless changed).
 
 ### Added
 
 - Settings has a **Node kinds** section to choose each kind's colour. Colours are saved in the project file.
 - MCP: `create_node` and `update_node` take `kind`, `template` and `sections`. The old `type` argument still works but is deprecated. Edge handles are now `t`, `r`, `b` and `l`.
+- **Linked subflows**: a subflow can be another `.flow` file. Its root flow opens inside this project, and
+  changes made inside it are saved to that file; everything else stays in this file. Several files can be
+  linked, the same file can be linked more than once, and links can nest. Loops are refused. The link is
+  stored relative to this file, with the absolute path as a fallback. A missing file shows as a broken
+  link and nothing is deleted. In the New node dialog, choose *Link to a file* or *Copy a file*; the Edit
+  dialog can copy a linked file into the project. Undo follows one order across all files, and each
+  step changes one file.
+- MCP: `create_node`, `connect_nodes` and `create_subflow` take an `id` (and `childFlowId`), and
+  `create_project` takes `id` and `rootFlowId`, so AI clients can build charts that come out the same
+  every time. `create_subflow` takes `filePath` and `mode` (`link` or `copy`).
+- MCP `import_flow`: makes a flow match the given nodes, edges and nested subflows by id, in one undo
+  step. Unchanged rows are not touched, unlisted ones are deleted (or kept with `prune: false`), and
+  `positions: "keep"` keeps hand-moved positions.
+- MCP `export_flow`: a canonical JSON of a flow and its subflows (no timestamps, sorted by id) with a
+  sha256 hash. Equal hashes mean equal charts. Its output is valid `import_flow` input.
+- MCP `layout_settings` reads or saves the layout settings, and `embed_subflow` copies a linked file
+  into the project.
 - **Outline specs**: `npm run outline:lint`, `outline:check` and `outline:build` compile a hand-written YAML spec (groups, features, steps) into a three-level `.flow` project, Mermaid diagrams and Markdown pages. The same spec always gives the same charts. See [Outline specs](README.md#outline-specs).
 
 ### Fixed
 
 - Dragging an edge from the top handle of a subflow card to the top handle of a source card did not connect.
+- The project picker window stayed blank. Settings there now leaves out the node kind colours, which belong to a project.
+- Screen readers read each node kind twice in the kind list.
 
 ## [0.3.0] - 2026-12-22
 
@@ -162,7 +193,8 @@ PyInstaller) for drawing nested flow diagrams with React Flow.
 - Subflow nodes that open a nested flow, with breadcrumb navigation.
 - Edit and delete for nodes and edges, and a details panel for the selection.
 
-[Unreleased]: https://github.com/baebranch/flow_control/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/baebranch/flow_control/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/baebranch/flow_control/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/baebranch/flow_control/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/baebranch/flow_control/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/baebranch/flow_control/releases/tag/v0.1.0

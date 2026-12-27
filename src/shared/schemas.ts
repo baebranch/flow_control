@@ -25,6 +25,8 @@ export const edgeDirectionSchema = z.enum(EDGE_DIRECTION_SLUGS);
 export const createNodeSchema = z
   .object({
     id: id.optional(),
+    /** Id for the child flow when the node has a subflow section. Defaults to "<id>.flow" when id is given, else random. */
+    childFlowId: id.optional(),
     flowId: id,
     kind: nodeKindSchema.optional(),
     template: nodeTemplateSchema.optional(),
@@ -124,10 +126,151 @@ export const createProjectSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
     description: z.string().max(10_000).default(''),
+    /** Project id. Random when omitted. Pass the same id to get the same project again. */
+    id: id.optional(),
+    /** Id of the root flow. Defaults to "<id>.root" when id is given, else random. */
+    rootFlowId: id.optional(),
   })
   .strict();
 
 export const searchSchema = z.string().trim().min(1).max(500);
+
+// ----- import (also the shape export produces) ---------------------------------
+
+const linkInput = z.object({ path: z.string().min(1).max(4096), absolutePath: z.string().min(1).max(4096).optional() }).strict();
+
+const importEdgeSchema = z
+  .object({
+    /** Edges without an id get "<source>-><target>" (with #2, #3 for repeats). */
+    id: id.optional(),
+    source: id,
+    target: id,
+    sourceHandle: z.string().max(100).nullable().optional(),
+    targetHandle: z.string().max(100).nullable().optional(),
+    type: edgeTypeSchema.optional(),
+    label: z.string().max(1000).nullable().optional(),
+    direction: edgeDirectionSchema.optional(),
+    data: data.optional(),
+  })
+  .strict();
+
+export interface ImportEdgeInput {
+  id?: string;
+  source: string;
+  target: string;
+  sourceHandle?: string | null;
+  targetHandle?: string | null;
+  type?: string;
+  label?: string | null;
+  direction?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface ImportNodeInput {
+  id: string;
+  kind?: string;
+  template?: string;
+  sections?: Partial<{ header: boolean; body: boolean; subflow: boolean }>;
+  x?: number;
+  y?: number;
+  width?: number | null;
+  height?: number | null;
+  parentId?: string | null;
+  data?: Record<string, unknown>;
+  /** The subflow is the root flow of another project file. Takes precedence over flow. */
+  link?: { path: string; absolutePath?: string };
+  /** Content of a local subflow. Its id is the child flow's id. */
+  flow?: ImportFlowBody;
+}
+
+export interface ImportFlowBody {
+  id?: string;
+  name?: string;
+  description?: string;
+  nodes?: ImportNodeInput[];
+  edges?: ImportEdgeInput[];
+}
+
+const importNodeSchema: z.ZodType<ImportNodeInput> = z.lazy(() =>
+  z
+    .object({
+      id,
+      kind: nodeKindSchema.optional(),
+      template: nodeTemplateSchema.optional(),
+      sections: nodeSectionsPatchSchema.optional(),
+      x: finite.optional(),
+      y: finite.optional(),
+      width: size.nullable().optional(),
+      height: size.nullable().optional(),
+      parentId: id.nullable().optional(),
+      data: data.optional(),
+      link: linkInput.optional(),
+      flow: importFlowBodySchema.optional(),
+    })
+    .strict(),
+);
+
+const importFlowBodySchema: z.ZodType<ImportFlowBody> = z
+  .object({
+    id: id.optional(),
+    name: z.string().min(1).max(500).optional(),
+    description: z.string().max(10_000).optional(),
+    nodes: z.array(importNodeSchema).max(100_000).optional(),
+    edges: z.array(importEdgeSchema).max(200_000).optional(),
+  })
+  .strict();
+
+/**
+ * Replaces a flow's content by stable ids, in one transaction. The top-level "id" is ignored, so the output of
+ * export_flow can be passed straight in. flowId picks the target flow (default: the root flow).
+ */
+export const importFlowSchema = z
+  .object({
+    flowId: id.optional(),
+    /** keep: nodes that already exist keep their x, y, width and height. replace (default): the given values win. */
+    positions: z.enum(['keep', 'replace']).optional(),
+    /** Delete nodes and edges that are not listed (default true). */
+    prune: z.boolean().optional(),
+    id: id.optional(),
+    name: z.string().min(1).max(500).optional(),
+    description: z.string().max(10_000).optional(),
+    nodes: z.array(importNodeSchema).max(100_000).optional(),
+    edges: z.array(importEdgeSchema).max(200_000).optional(),
+  })
+  .strict();
+
+export const exportOptionsSchema = z.object({ followLinks: z.boolean().optional(), absolutePaths: z.boolean().optional() }).strict();
+
+export const layoutSettingsSchema = z
+  .object({
+    direction: z.enum(['TB', 'LR']),
+    nodeSep: z.number().finite().min(0).max(10_000),
+    rankSep: z.number().finite().min(0).max(10_000),
+    margin: z.number().finite().min(0).max(10_000),
+    defaultWidth: size,
+    defaultHeight: size,
+  })
+  .partial()
+  .strict();
+
+/** Creates a node whose subflow is the root flow of another project file (a link), or a copy of that file's content. */
+export const fileSubflowSchema = z
+  .object({
+    id: id.optional(),
+    flowId: id,
+    filePath: z.string().min(1).max(4096),
+    kind: nodeKindSchema.optional(),
+    template: nodeTemplateSchema.optional(),
+    /** Defaults to the other file's root flow name. */
+    title: z.string().min(1).max(500).optional(),
+    body: z.string().max(10_000).optional(),
+    x: finite.optional(),
+    y: finite.optional(),
+    width: size.nullable().optional(),
+    height: size.nullable().optional(),
+    parentId: id.nullable().optional(),
+  })
+  .strict();
 
 export type KindColorsInput = z.input<typeof kindColorsSchema>;
 export type CreateNodeInput = z.input<typeof createNodeSchema>;
@@ -138,3 +281,7 @@ export type UpdateEdgeInput = z.input<typeof updateEdgeSchema>;
 export type UpdateFlowInput = z.input<typeof updateFlowSchema>;
 export type UpdateMetaInput = z.input<typeof updateMetaSchema>;
 export type CreateProjectInput = z.input<typeof createProjectSchema>;
+export type ImportFlowInput = z.input<typeof importFlowSchema>;
+export type ExportOptions = z.input<typeof exportOptionsSchema>;
+export type LayoutSettingsInput = z.input<typeof layoutSettingsSchema>;
+export type FileSubflowInput = z.input<typeof fileSubflowSchema>;

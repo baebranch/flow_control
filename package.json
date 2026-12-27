@@ -1,7 +1,7 @@
 {
   "name": "flow-control",
   "productName": "Flow Control",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Design, architect and visualize systems and processes as nested flows.",
   "type": "module",
   "main": "./out/main/index.js",

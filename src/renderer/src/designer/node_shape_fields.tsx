@@ -1,3 +1,4 @@
+import Dropdown from 'react-bootstrap/Dropdown';
 import Form from 'react-bootstrap/Form';
 import { NODE_KINDS, NODE_TEMPLATES, getNodeKind, getNodeTemplate, type NodeSections } from '../../../shared/registry';
 import { KindIcon } from '../custom/kind_icon';
@@ -33,16 +34,21 @@ export function NodeShapeFields({
       <div className="row">
         <Form.Group className="mb-3 col-sm-6" controlId={`${idPrefix}.kind`}>
           <Form.Label>Kind</Form.Label>
-          <div className="d-flex align-items-center gap-2">
-            <KindIcon kind={kind} color={colors[kind]} size={22} />
-            <Form.Select value={kind} onChange={(e) => onKind(e.target.value)}>
+          {/* A custom dropdown, because a native select list cannot show the shape beside each name. */}
+          <Dropdown onSelect={(key) => key && onKind(key)} className="kind-dropdown">
+            <Dropdown.Toggle id={`${idPrefix}.kind`} variant="outline-secondary" className="kind-dropdown-toggle w-100 d-flex align-items-center gap-2 text-start">
+              <KindIcon kind={kind} color={colors[kind]} size={20} decorative />
+              <span className="flex-grow-1">{getNodeKind(kind)?.name ?? kind}</span>
+            </Dropdown.Toggle>
+            <Dropdown.Menu className="w-100 kind-dropdown-menu" role="listbox">
               {NODE_KINDS.map((k) => (
-                <option key={k.slug} value={k.slug}>
+                <Dropdown.Item key={k.slug} eventKey={k.slug} active={k.slug === kind} role="option" aria-selected={k.slug === kind} className="d-flex align-items-center gap-2">
+                  <KindIcon kind={k.slug} color={colors[k.slug]} size={20} decorative />
                   {k.name}
-                </option>
+                </Dropdown.Item>
               ))}
-            </Form.Select>
-          </div>
+            </Dropdown.Menu>
+          </Dropdown>
           <Form.Text muted>{getNodeKind(kind)?.description}</Form.Text>
         </Form.Group>
         <Form.Group className="mb-3 col-sm-6" controlId={`${idPrefix}.template`}>

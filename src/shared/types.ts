@@ -37,6 +37,18 @@ export interface FlowRecord {
   updatedAt: string;
 }
 
+/** A node's link to another project file. The linked file's root flow is the node's subflow. */
+export interface NodeLink {
+  /** As stored: relative to this project file when possible. */
+  path: string;
+  /** Absolute path as last recorded. Used when the relative path no longer finds the file. */
+  absolutePath: string;
+  /** The flow to open: the linked file's root flow. Null when the file cannot be opened. */
+  flowId: string | null;
+  /** Why the file cannot be opened, or null. */
+  error: string | null;
+}
+
 export interface NodeRecord {
   id: string;
   flowId: string;
@@ -53,6 +65,8 @@ export interface NodeRecord {
   width: number | null;
   height: number | null;
   data: Record<string, unknown>;
+  /** Set when the node's subflow lives in another file. */
+  link: NodeLink | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -77,6 +91,78 @@ export interface FlowContents {
   flow: FlowRecord;
   nodes: NodeRecord[];
   edges: EdgeRecord[];
+}
+
+// ----- layout, export and import ---------------------------------------------
+
+/** Everything auto-layout reads, stored in the project file (meta key "layout"). */
+export interface LayoutSettings {
+  direction: 'TB' | 'LR';
+  nodeSep: number;
+  rankSep: number;
+  margin: number;
+  /** Size used for a node that has no stored width. */
+  defaultWidth: number;
+  /** Size used for a node that has no stored height. */
+  defaultHeight: number;
+}
+
+/** Canonical form of a flow: no timestamps, sorted by id, keys in a fixed order. Also accepted by import. */
+export interface ExportedEdge {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle: string | null;
+  targetHandle: string | null;
+  type: string;
+  label: string | null;
+  direction: EdgeDirection;
+  data: Record<string, unknown>;
+}
+
+export interface ExportedNode {
+  id: string;
+  kind: string;
+  template: string;
+  sections: NodeSections;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+  parentId: string | null;
+  data: Record<string, unknown>;
+  /** Set when the subflow lives in another file. */
+  link?: { path: string; absolutePath?: string };
+  /** The subflow's content (a local subflow, or a linked one when links are followed). */
+  flow?: ExportedFlow;
+}
+
+export interface ExportedFlow {
+  id: string;
+  name: string;
+  description: string;
+  nodes: ExportedNode[];
+  edges: ExportedEdge[];
+}
+
+export interface ExportResult {
+  /** sha256 of the canonical JSON of `flow`. Equal hashes mean equal charts. */
+  hash: string;
+  flow: ExportedFlow;
+}
+
+export interface ImportCounts {
+  created: number;
+  updated: number;
+  deleted: number;
+  unchanged: number;
+}
+
+export interface ImportSummary {
+  flowId: string;
+  nodes: ImportCounts;
+  edges: ImportCounts;
+  flows: { created: number; deleted: number };
 }
 
 export interface HistoryState {

@@ -16,9 +16,10 @@ import type { FlowNode } from "../designer/convert";
  */
 function FlowNodeView({ id, data, selected }: NodeProps<FlowNode>) {
   const openFlow = useDesigner((s) => s.openFlow);
-  const { kind, template, sections, fields } = data;
+  const { kind, template, sections, fields, link } = data;
   const def = getNodeTemplate(template);
-  const flowId = typeof fields.flowId === 'string' ? fields.flowId : null;
+  // A linked node opens the other file's root flow; a local subflow opens its own child flow.
+  const flowId = link ? link.flowId : typeof fields.flowId === 'string' ? fields.flowId : null;
   const bodyClass = template === 'compact' ? 'node-label nowheel' : 'card-body nowheel';
 
   return (
@@ -43,6 +44,15 @@ function FlowNodeView({ id, data, selected }: NodeProps<FlowNode>) {
               }}>
               <i className="bi bi-box-arrow-in-down-right"></i> Open
             </Button>
+            {link && (
+              <span
+                className={`node-link-badge${link.error ? ' broken' : ''}`}
+                data-testid="node-link"
+                title={link.error ? `${link.error}\n${link.absolutePath}` : `Linked file: ${link.absolutePath}`}
+              >
+                <i className={`bi ${link.error ? 'bi-exclamation-triangle' : 'bi-link-45deg'}`}></i> {fileName(link.path)}
+              </span>
+            )}
           </div>
         )}
         <Handle type="source" position={Position.Top} id="t" />
@@ -52,6 +62,10 @@ function FlowNodeView({ id, data, selected }: NodeProps<FlowNode>) {
       </div>
     </>
   );
+}
+
+function fileName(p: string): string {
+  return p.split(/[\\/]/).pop() ?? p;
 }
 
 export default memo(FlowNodeView);

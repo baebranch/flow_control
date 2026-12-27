@@ -3,14 +3,49 @@ import { Alert, Button, Form, InputGroup, Modal } from 'react-bootstrap';
 import type { AppSettingsView, ColorModeSetting, McpStatus } from '../../../shared/types';
 import { NODE_KINDS } from '../../../shared/registry';
 import { KindIcon } from '../custom/kind_icon';
-import { useDesigner, useDesignerStore } from '../designer/store';
+import { useDesigner, useDesignerStore, useHasDesigner } from '../designer/store';
 import { errorMessage, getApi } from '../api';
 
-export default function SettingsModal({ show, onClose }: { show: boolean; onClose: () => void }) {
-  const api = getApi();
+/** Colour per node kind. The colours are saved in the open project, so this needs a project window. */
+function KindColorsSection() {
   const kindColors = useDesigner((s) => s.kindColors);
   const store = useDesignerStore();
   const setKindColors = (colors: Record<string, string>) => store.getState().setKindColors(colors);
+  return (
+    <>
+      <h6>Node kinds</h6>
+      <p className="small text-muted">
+        The colour of each kind&apos;s border highlight and corner icon. These are saved in this project file, so they travel with it.
+      </p>
+      <div className="kind-colors" data-testid="kind-colors">
+        {NODE_KINDS.map((k) => (
+          <div className="kind-color-row" key={k.slug}>
+            <KindIcon kind={k.slug} color={kindColors[k.slug]} size={22} />
+            <Form.Label htmlFor={`settings-kind-${k.slug}`} className="kind-color-name mb-0">
+              {k.name}
+            </Form.Label>
+            <Form.Control
+              type="color"
+              id={`settings-kind-${k.slug}`}
+              aria-label={`${k.name} colour`}
+              value={kindColors[k.slug] ?? k.color}
+              onChange={(e) => void setKindColors({ [k.slug]: e.target.value })}
+            />
+            <Button variant="link" size="sm" disabled={(kindColors[k.slug] ?? k.color).toLowerCase() === k.color.toLowerCase()} onClick={() => void setKindColors({ [k.slug]: k.color })}>
+              Reset
+            </Button>
+          </div>
+        ))}
+      </div>
+      <hr />
+    </>
+  );
+}
+
+export default function SettingsModal({ show, onClose }: { show: boolean; onClose: () => void }) {
+  const api = getApi();
+  // The project picker shows Settings too, but has no project, so no kind colours.
+  const inProject = useHasDesigner();
   const [settings, setSettings] = useState<AppSettingsView | null>(null);
   const [status, setStatus] = useState<McpStatus | null>(null);
   const [port, setPort] = useState('');
@@ -70,31 +105,7 @@ export default function SettingsModal({ show, onClose }: { show: boolean; onClos
               <Form.Text muted>System follows your operating system&apos;s light or dark setting.</Form.Text>
             </Form.Group>
             <hr />
-            <h6>Node kinds</h6>
-            <p className="small text-muted">
-              The colour of each kind&apos;s border highlight and corner icon. These are saved in this project file, so they travel with it.
-            </p>
-            <div className="kind-colors" data-testid="kind-colors">
-              {NODE_KINDS.map((k) => (
-                <div className="kind-color-row" key={k.slug}>
-                  <KindIcon kind={k.slug} color={kindColors[k.slug]} size={22} />
-                  <Form.Label htmlFor={`settings-kind-${k.slug}`} className="kind-color-name mb-0">
-                    {k.name}
-                  </Form.Label>
-                  <Form.Control
-                    type="color"
-                    id={`settings-kind-${k.slug}`}
-                    aria-label={`${k.name} colour`}
-                    value={kindColors[k.slug] ?? k.color}
-                    onChange={(e) => void setKindColors({ [k.slug]: e.target.value })}
-                  />
-                  <Button variant="link" size="sm" disabled={(kindColors[k.slug] ?? k.color).toLowerCase() === k.color.toLowerCase()} onClick={() => void setKindColors({ [k.slug]: k.color })}>
-                    Reset
-                  </Button>
-                </div>
-              ))}
-            </div>
-            <hr />
+            {inProject && <KindColorsSection />}
             <h6>Window behaviour</h6>
             <Form.Check
               type="switch"

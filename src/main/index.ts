@@ -282,7 +282,7 @@ function main(): void {
     listOpen: () => projects.list().map((s) => s.info()),
     listRecent,
     openProject: (filePath) => openPath(filePath),
-    createProject: (name, description) => openProjectWindow(projects.create({ name, description })),
+    createProject: (name, description, ids) => openProjectWindow(projects.create({ name, description, ...ids })),
     focusedProjectId: () => windows.focusedProjectId(),
     service: (id) => projects.get(id)?.service,
   };
@@ -409,6 +409,17 @@ function main(): void {
       return true;
     },
     openProjectDialog: (windowId) => chooseOpen(windowId),
+    chooseFlowFile: async (windowId) => {
+      const options: Electron.OpenDialogOptions = {
+        title: 'Choose a Flow Control project to use as a subflow',
+        defaultPath: path.dirname(sessionForWindow(windowId).filePath),
+        filters: [{ name: 'Flow Control project', extensions: ['flow'] }],
+        properties: ['openFile'],
+      };
+      const parent = parentWindow(windowId);
+      const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+      return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
+    },
     openProjectPath: (windowId, filePath) => {
       openPath(filePath, windowId);
     },

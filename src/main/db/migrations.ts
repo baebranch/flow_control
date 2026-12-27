@@ -83,6 +83,16 @@ export const MIGRATIONS: readonly Migration[] = [
     `);
     migrateNodeShapes(db);
   },
+  // 4: links to other project files. A node with a row here shows the root flow of that file as its subflow.
+  // id is the owner node's id (so the activity log, which keys rows by id, can undo link changes).
+  // path is relative to this file when it can be; absolute_path is the fallback when the file moves with its folder.
+  `
+  CREATE TABLE links (
+    id            TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    path          TEXT NOT NULL,
+    absolute_path TEXT NOT NULL
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

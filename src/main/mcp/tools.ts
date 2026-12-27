@@ -27,7 +27,8 @@ export interface McpContext {
   listRecent(): RecentProject[];
   /** Opens (or focuses) a project in a window. */
   openProject(filePath: string): ProjectInfo;
-  createProject(name: string, description: string): ProjectInfo;
+  /** ids: optional project id and root flow id, for projects that are rebuilt and must keep their ids. */
+  createProject(name: string, description: string, ids?: { id?: string; rootFlowId?: string }): ProjectInfo;
   /** Project in the focused window, else the only open project. */
   focusedProjectId(): string | null;
   service(projectId: string): FlowService | undefined;
@@ -39,6 +40,45 @@ const projectId = z.string().optional().describe('Project id from list_projects.
 const flowId = z.string().optional().describe("Flow id. Defaults to the project's root flow.");
 const data = z.record(z.string(), z.unknown());
 const sectionsInput = z.object({ header: z.boolean().optional(), body: z.boolean().optional(), subflow: z.boolean().optional() });
+const stableId = (what: string) =>
+  z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe(`Id for the new ${what}. Random when omitted. Choose ids from names (for example "checkout.pay") when the chart is generated, so a rebuild gives the same ids and the same export hash.`);
+const childFlowIdInput = z.string().min(1).max(200).optional().describe('Id for the child flow. Defaults to "<node id>.flow" when id is given, else random.');
+const positionsInput = z
+  .enum(['keep', 'replace'])
+  .optional()
+  .describe('keep: nodes that already exist keep their x, y, width and height (hand-moved positions survive). replace (default): the given values win.');
+
+const exportedEdgeInput = z.object({
+  id: z.string().optional(),
+  source: z.string(),
+  target: z.string(),
+  sourceHandle: z.string().nullable().optional(),
+  targetHandle: z.string().nullable().optional(),
+  type: z.string().optional(),
+  label: z.string().nullable().optional(),
+  direction: z.string().optional(),
+  data: data.optional(),
+});
+// The node shape import_flow accepts (export_flow produces the same). Nested "flow" is checked in full by the service.
+const exportedNodeInput = z.object({
+  id: z.string(),
+  kind: z.string().optional(),
+  template: z.string().optional(),
+  sections: sectionsInput.optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  width: z.number().nullable().optional(),
+  height: z.number().nullable().optional(),
+  parentId: z.string().nullable().optional(),
+  data: data.optional(),
+  link: z.object({ path: z.string(), absolutePath: z.string().optional() }).optional().describe('The subflow is the root flow of this .flow file (path relative to this project, or absolute).'),
+  flow: z.record(z.string(), z.unknown()).optional().describe('Content of a local subflow: { id?, name?, description?, nodes, edges }.'),
+});
 
 function ok(value: unknown): CallToolResult {
   return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 1) }] };
@@ -49,6 +89,9 @@ function fail(message: string): CallToolResult {
 }
 
 function compactFlow({ flow, nodes, edges }: FlowContents) {
+  // A linked node's subflow is in another file: say where, and whether it opens.
+  const linkOf = (n: FlowContents['nodes'][number]) =>
+    n.link ? { link: { path: n.link.path, flowId: n.link.flowId, ...(n.link.error ? { error: n.link.error } : {}) } } : {};
   return {
     flow: { id: flow.id, name: flow.name, description: flow.description, parentFlowId: flow.parentFlowId, parentNodeId: flow.parentNodeId },
     nodes: nodes.map((n) => ({
@@ -63,6 +106,7 @@ function compactFlow({ flow, nodes, edges }: FlowContents) {
       ...(n.width !== null ? { width: Math.round(n.width) } : {}),
       ...(n.height !== null ? { height: Math.round(n.height) } : {}),
       ...(n.parentId ? { parentId: n.parentId } : {}),
+      ...linkOf(n),
     })),
     edges: edges.map((e) => ({
       id: e.id,
@@ -135,18 +179,30 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     'create_project',
     {
       title: 'Create project',
-      description: 'Creates a new project in the project library and opens it in a window.',
-      inputSchema: { name: z.string().min(1).max(200), description: z.string().max(10_000).optional() },
+      description: 'Creates a new project in the project library and opens it in a window. Pass id (and optionally rootFlowId) when the project is generated and must keep its ids across rebuilds.',
+      inputSchema: {
+        name: z.string().min(1).max(200),
+        description: z.string().max(10_000).optional(),
+        id: stableId('project'),
+        rootFlowId: z.string().min(1).max(200).optional().describe('Id for the root flow. Defaults to "<id>.root" when id is given, else random.'),
+      },
       annotations: WRITE,
     },
-    run(({ name, description }: { name: string; description?: string }) => ctx.createProject(name, description ?? '')),
+    run(({ name, description, id, rootFlowId }: { name: string; description?: string; id?: string; rootFlowId?: string }) =>
+      ctx.createProject(name, description ?? '', { id, rootFlowId }),
+    ),
   );
 
   // ----- reads -----
 
   server.registerTool(
     'list_flows',
-    { title: 'List flows', description: 'Lists every flow in a project. Subflows have parentFlowId/parentNodeId.', inputSchema: { projectId }, annotations: READ },
+    {
+      title: 'List flows',
+      description: 'Lists every flow in a project, including the flows of linked files (their ids are "<link node id>::<id>"). Subflows have parentFlowId/parentNodeId.',
+      inputSchema: { projectId },
+      annotations: READ,
+    },
     run(({ projectId: p }: { projectId?: string }) => flowTree(resolve(p).service.listFlows())),
   );
 
@@ -205,10 +261,12 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     {
       title: 'Create node',
       description:
-        'Creates a node. kind says what it is (default process), template its layout (default card), sections which parts it shows (missing ones follow the template). data holds title (header section) and body (Markdown, body section), e.g. {"title": "...", "body": "..."}. sections.subflow also creates a child flow. parentId nests the node inside another node in the same flow (x/y are then relative to the parent). The old "type" argument still works but is deprecated.',
+        'Creates a node. kind says what it is (default process), template its layout (default card), sections which parts it shows (missing ones follow the template). data holds title (header section) and body (Markdown, body section), e.g. {"title": "...", "body": "..."}. sections.subflow also creates a child flow. parentId nests the node inside another node in the same flow (x/y are then relative to the parent). The old "type" argument still works but is deprecated. To build many nodes at once, or to rebuild a chart, use import_flow.',
       inputSchema: {
         projectId,
         flowId,
+        id: stableId('node'),
+        childFlowId: childFlowIdInput,
         kind: z.enum(NODE_KIND_SLUGS).optional(),
         template: z.enum(NODE_TEMPLATE_SLUGS).optional(),
         sections: sectionsInput.optional(),
@@ -222,10 +280,10 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
       },
       annotations: WRITE,
     },
-    run((a: { projectId?: string; flowId?: string; kind?: string; template?: string; sections?: Partial<NodeSections>; type?: (typeof LEGACY_NODE_TYPES)[number]; data?: Record<string, unknown>; x?: number; y?: number; width?: number; height?: number; parentId?: string }) => {
+    run((a: { projectId?: string; flowId?: string; id?: string; childFlowId?: string; kind?: string; template?: string; sections?: Partial<NodeSections>; type?: (typeof LEGACY_NODE_TYPES)[number]; data?: Record<string, unknown>; x?: number; y?: number; width?: number; height?: number; parentId?: string }) => {
       const { service } = resolve(a.projectId);
       return service.createNode(
-        { flowId: flowOf(service, a.flowId), kind: a.kind, template: a.template, sections: a.sections, type: a.type, data: a.data ?? {}, x: a.x ?? 0, y: a.y ?? 0, width: a.width, height: a.height, parentId: a.parentId },
+        { id: a.id, childFlowId: a.childFlowId, flowId: flowOf(service, a.flowId), kind: a.kind, template: a.template, sections: a.sections, type: a.type, data: a.data ?? {}, x: a.x ?? 0, y: a.y ?? 0, width: a.width, height: a.height, parentId: a.parentId },
         'ai',
       );
     }),
@@ -278,14 +336,46 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     'create_subflow',
     {
       title: 'Create subflow',
-      description: 'Creates a subflow node and its child flow. Returns the node; data.flowId is the new flow id to add nodes into.',
-      inputSchema: { projectId, flowId, title: z.string().min(1).max(500), body: z.string().max(10_000).optional(), x: z.number().optional(), y: z.number().optional() },
+      description:
+        'Creates a subflow node. Without filePath it creates a new child flow in this project; data.flowId is the flow to add nodes into. With filePath (another .flow file) and mode "link" (default), the subflow is that file\'s root flow: edits inside it are written to that file, and link.flowId is the flow to add nodes into. mode "copy" copies the file\'s content into this project instead.',
+      inputSchema: {
+        projectId,
+        flowId,
+        id: stableId('node'),
+        childFlowId: childFlowIdInput,
+        title: z.string().min(1).max(500).optional().describe('Required without filePath. With filePath it defaults to the other file\'s name.'),
+        body: z.string().max(10_000).optional(),
+        x: z.number().optional(),
+        y: z.number().optional(),
+        filePath: z.string().min(1).max(4096).optional().describe('A .flow project file to use as the subflow.'),
+        mode: z.enum(['link', 'copy']).optional().describe('With filePath: link (default) or copy.'),
+      },
       annotations: WRITE,
     },
-    run((a: { projectId?: string; flowId?: string; title: string; body?: string; x?: number; y?: number }) => {
+    run((a: { projectId?: string; flowId?: string; id?: string; childFlowId?: string; title?: string; body?: string; x?: number; y?: number; filePath?: string; mode?: 'link' | 'copy' }) => {
       const { service } = resolve(a.projectId);
-      return service.createNode({ flowId: flowOf(service, a.flowId), sections: { header: true, body: true, subflow: true }, data: { title: a.title, body: a.body ?? '' }, x: a.x ?? 0, y: a.y ?? 0 }, 'ai');
+      const parent = flowOf(service, a.flowId);
+      if (a.filePath) {
+        const input = { id: a.id, flowId: parent, filePath: a.filePath, title: a.title, body: a.body, x: a.x, y: a.y };
+        return a.mode === 'copy' ? service.copyFileAsSubflow(input, 'ai') : service.linkSubflow(input, 'ai');
+      }
+      if (!a.title) throw new FlowError('title is required when filePath is not given.');
+      return service.createNode(
+        { id: a.id, childFlowId: a.childFlowId, flowId: parent, sections: { header: true, body: true, subflow: true }, data: { title: a.title, body: a.body ?? '' }, x: a.x ?? 0, y: a.y ?? 0 },
+        'ai',
+      );
     }),
+  );
+
+  server.registerTool(
+    'embed_subflow',
+    {
+      title: 'Copy a linked subflow into this project',
+      description: "Replaces a node's link to another .flow file with a copy of that file's content. The other file is not changed. Undoable.",
+      inputSchema: { projectId, nodeId: z.string() },
+      annotations: WRITE,
+    },
+    run((a: { projectId?: string; nodeId: string }) => resolve(a.projectId).service.embedLink(a.nodeId, 'ai')),
   );
 
   // ----- edges -----
@@ -298,6 +388,7 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
         'Creates an edge between two nodes in the same flow. Handles default to bottom (source) and top (target). The edge draws an arrow at the target unless direction says otherwise.',
       inputSchema: {
         projectId,
+        id: stableId('edge'),
         source: z.string(),
         target: z.string(),
         label: z.string().max(1000).optional(),
@@ -308,11 +399,11 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
       },
       annotations: WRITE,
     },
-    run((a: { projectId?: string; source: string; target: string; label?: string; type?: string; direction?: EdgeDirection; sourceHandle?: string; targetHandle?: string }) => {
+    run((a: { projectId?: string; id?: string; source: string; target: string; label?: string; type?: string; direction?: EdgeDirection; sourceHandle?: string; targetHandle?: string }) => {
       const { service } = resolve(a.projectId);
       const flow = service.getNode(a.source).flowId;
       return service.createEdge(
-        { flowId: flow, source: a.source, target: a.target, label: a.label ?? null, type: a.type ?? 'default', direction: a.direction, sourceHandle: a.sourceHandle, targetHandle: a.targetHandle },
+        { id: a.id, flowId: flow, source: a.source, target: a.target, label: a.label ?? null, type: a.type ?? 'default', direction: a.direction, sourceHandle: a.sourceHandle, targetHandle: a.targetHandle },
         'ai',
       );
     }),
@@ -356,13 +447,81 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     'apply_layout',
     {
       title: 'Auto-layout flow',
-      description: 'Arranges the top-level nodes of a flow with dagre. Use after adding many nodes.',
-      inputSchema: { projectId, flowId, direction: z.enum(['TB', 'LR']).default('TB') },
+      description:
+        "Arranges the top-level nodes of a flow with dagre, using the layout settings stored in the project (see layout_settings). direction overrides the stored direction for this call only. Give nodes explicit width and height when the result must be repeatable: a node without a size is laid out at the stored default size.",
+      inputSchema: { projectId, flowId, direction: z.enum(['TB', 'LR']).optional() },
       annotations: { ...WRITE, idempotentHint: true },
     },
     run((a: { projectId?: string; flowId?: string; direction?: 'TB' | 'LR' }) => {
       const { service } = resolve(a.projectId);
-      return applyLayout(service, flowOf(service, a.flowId), 'ai', a.direction ?? 'TB');
+      return applyLayout(service, flowOf(service, a.flowId), 'ai', a.direction ? { direction: a.direction } : {});
+    }),
+  );
+
+  server.registerTool(
+    'layout_settings',
+    {
+      title: 'Layout settings',
+      description:
+        'Reads the auto-layout settings stored in the project (direction, nodeSep, rankSep, margin, defaultWidth, defaultHeight), or saves the ones given. They are part of the project file, so layouts repeat across app versions. For a flow inside a linked file, the settings of that file apply.',
+      inputSchema: {
+        projectId,
+        flowId,
+        direction: z.enum(['TB', 'LR']).optional(),
+        nodeSep: z.number().min(0).max(10_000).optional(),
+        rankSep: z.number().min(0).max(10_000).optional(),
+        margin: z.number().min(0).max(10_000).optional(),
+        defaultWidth: z.number().positive().max(100_000).optional(),
+        defaultHeight: z.number().positive().max(100_000).optional(),
+      },
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    run(({ projectId: p, flowId: f, ...settings }: { projectId?: string; flowId?: string } & Record<string, unknown>) => {
+      const { service } = resolve(p);
+      const patch = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined));
+      return Object.keys(patch).length > 0 ? service.setLayoutSettings(patch, f) : service.getLayoutSettings(f);
+    }),
+  );
+
+  // ----- bulk import and canonical export -----
+
+  server.registerTool(
+    'import_flow',
+    {
+      title: 'Import flow (upsert by id)',
+      description:
+        'Makes a flow match the given nodes and edges, by id, in one undoable step. Rows that already match are left alone, so importing the same content twice changes nothing. Nodes and edges that are not listed are deleted (prune false keeps them). A node with "flow" gets a local subflow with that content; a node with "link" uses another .flow file as its subflow. Edges without an id get "<source>-><target>". Use this to build or rebuild a generated chart instead of deleting and recreating it. The output of export_flow is valid input.',
+      inputSchema: {
+        projectId,
+        flowId,
+        positions: positionsInput,
+        prune: z.boolean().optional().describe('Delete nodes and edges that are not listed (default true).'),
+        name: z.string().min(1).max(500).optional(),
+        description: z.string().max(10_000).optional(),
+        nodes: z.array(exportedNodeInput).optional(),
+        edges: z.array(exportedEdgeInput).optional(),
+      },
+      annotations: DESTRUCTIVE,
+    },
+    run((a: { projectId?: string; flowId?: string } & Record<string, unknown>) => {
+      const { service } = resolve(a.projectId);
+      const { projectId: _p, flowId: f, ...body } = a;
+      return service.importFlow({ ...body, flowId: flowOf(service, f) } as Parameters<FlowService['importFlow']>[0], 'ai');
+    }),
+  );
+
+  server.registerTool(
+    'export_flow',
+    {
+      title: 'Export flow (canonical JSON and hash)',
+      description:
+        'Returns a flow and all its subflows in canonical form, plus a sha256 hash of it. The form leaves out timestamps (created_at, updated_at) and the undo history, sorts nodes and edges by id, and fixes the key order, so the hash only changes when the chart changes. Ids are part of it: two builds match only if they used the same ids, so pass id to create_node, connect_nodes, create_subflow and create_project (or use import_flow) when the result must be comparable. followLinks includes the content of linked files.',
+      inputSchema: { projectId, flowId, followLinks: z.boolean().optional() },
+      annotations: READ,
+    },
+    run((a: { projectId?: string; flowId?: string; followLinks?: boolean }) => {
+      const { service } = resolve(a.projectId);
+      return service.exportFlow(flowOf(service, a.flowId), { followLinks: a.followLinks });
     }),
   );
 
@@ -410,7 +569,12 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
 export function createMcpServer(ctx: McpContext, version: string): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version },
-    { instructions: 'Flow Control: read and edit nested flow diagrams. Start with list_projects, then describe_flow or get_flow. All edits are undoable with undo.' },
+    {
+      instructions:
+        'Flow Control: read and edit nested flow diagrams. Start with list_projects, then describe_flow or get_flow. All edits are undoable with undo. ' +
+        'To build a chart that can be regenerated (for example from code structure), choose stable ids from names, write the whole flow with import_flow, and compare builds with the hash from export_flow (it ignores timestamps). ' +
+        'A subflow can link to another .flow file (create_subflow with filePath); edits inside it go to that file.',
+    },
   );
   registerFlowTools(server, ctx);
   return server;

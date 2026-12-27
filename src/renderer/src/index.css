@@ -69,6 +69,31 @@ body,
   border-color: var(--dropdown-border);
 }
 
+/* Node kind dropdown: styled like the selects above. */
+.modal .kind-dropdown-toggle,
+.modal .kind-dropdown-toggle:hover,
+.modal .kind-dropdown-toggle:focus,
+.modal .kind-dropdown-toggle.show {
+  background-color: var(--dropdown-bg);
+  color: var(--dropdown-fg);
+  border-color: var(--dropdown-border);
+}
+
+.modal .kind-dropdown-menu {
+  --bs-dropdown-bg: var(--dropdown-bg);
+  --bs-dropdown-color: var(--dropdown-fg);
+  --bs-dropdown-border-color: var(--dropdown-border);
+  --bs-dropdown-link-color: var(--dropdown-fg);
+  --bs-dropdown-link-hover-bg: var(--dropdown-hover);
+  --bs-dropdown-link-hover-color: var(--dropdown-fg);
+  --bs-dropdown-link-active-bg: var(--dropdown-hover);
+  --bs-dropdown-link-active-color: var(--dropdown-fg);
+}
+
+.modal .kind-dropdown-menu .dropdown-item.active {
+  font-weight: 600;
+}
+
 /* ----- Node palette: canvas nodes follow the colour mode too ----- */
 
 :root,

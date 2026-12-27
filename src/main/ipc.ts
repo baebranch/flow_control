@@ -22,6 +22,8 @@ export interface IpcDeps {
   createProject(windowId: number, input: CreateProjectInput): void;
   createProjectAs(windowId: number, input: CreateProjectInput): Promise<boolean>;
   openProjectDialog(windowId: number): Promise<boolean>;
+  /** Open dialog for a .flow file to link or copy. Null when cancelled. */
+  chooseFlowFile(windowId: number): Promise<string | null>;
   openProjectPath(windowId: number, filePath: string): void;
   removeRecent(filePath: string): void;
   showPicker(): void;
@@ -33,7 +35,8 @@ export interface IpcDeps {
   copyMcpConfig(): string;
 }
 
-const id = z.string().min(1).max(200);
+// Ids inside linked files are prefixed with the link node's id, so they can be longer than a plain id.
+const id = z.string().min(1).max(1000);
 const path = z.string().min(1).max(4096);
 const anyObject = z.record(z.string(), z.unknown());
 const none = z.tuple([]);
@@ -83,6 +86,14 @@ export const ARG_SCHEMAS: Record<InvokeMethod, z.ZodType<unknown[]>> = {
   updateEdge: z.tuple([anyObject]),
   deleteEdges: z.tuple([z.array(id).min(1)]),
   applyLayout: z.tuple([id]),
+  getLayoutSettings: z.union([none, z.tuple([id])]),
+  setLayoutSettings: z.union([z.tuple([anyObject]), z.tuple([anyObject, id])]),
+  importFlow: z.tuple([anyObject]),
+  exportFlow: z.union([none, z.tuple([id]), z.tuple([id, anyObject])]),
+  chooseFlowFile: none,
+  linkSubflow: z.tuple([anyObject]),
+  copyFileAsSubflow: z.tuple([anyObject]),
+  embedLink: z.tuple([id]),
   search: z.tuple([z.string().min(1).max(500)]),
   getKindColors: none,
   setKindColors: z.tuple([anyObject]),
@@ -128,6 +139,14 @@ export function createIpcHandlers(deps: IpcDeps): Record<InvokeMethod, Handler> 
     applyLayout: (ctx, flowId) => {
       applyLayout(svc(ctx), flowId, 'user');
     },
+    getLayoutSettings: (ctx, flowId) => svc(ctx).getLayoutSettings(flowId),
+    setLayoutSettings: (ctx, input, flowId) => svc(ctx).setLayoutSettings(input, flowId),
+    importFlow: (ctx, input) => svc(ctx).importFlow(input, 'user'),
+    exportFlow: (ctx, flowId, options) => svc(ctx).exportFlow(flowId, options),
+    chooseFlowFile: (ctx) => deps.chooseFlowFile(ctx.windowId),
+    linkSubflow: (ctx, input) => svc(ctx).linkSubflow(input, 'user'),
+    copyFileAsSubflow: (ctx, input) => svc(ctx).copyFileAsSubflow(input, 'user'),
+    embedLink: (ctx, nodeId) => svc(ctx).embedLink(nodeId, 'user'),
     search: (ctx, query) => svc(ctx).search(query),
     getKindColors: (ctx) => svc(ctx).getKindColors(),
     setKindColors: (ctx, colors) => svc(ctx).setKindColors(colors),

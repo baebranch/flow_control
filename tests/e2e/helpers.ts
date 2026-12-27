@@ -164,7 +164,10 @@ export async function addNode(page: Page, type: string, fields: Record<string, s
   await page.getByRole('button', { name: 'New Node' }).click();
   const dialog = page.getByRole('dialog');
   const shape = SHAPES[type] ?? {};
-  if (shape.kind) await dialog.getByLabel('Kind').selectOption({ label: shape.kind });
+  if (shape.kind) {
+    await dialog.getByLabel('Kind').click();
+    await dialog.getByRole('option', { name: shape.kind }).click();
+  }
   if (shape.template) await dialog.getByLabel('Template').selectOption({ label: shape.template });
   if (shape.subflow) await dialog.getByLabel('Subflow').check();
   // A compact node has only a body; the old tests called it "label".

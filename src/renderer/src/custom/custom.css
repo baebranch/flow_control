@@ -102,6 +102,24 @@ div.react-flow__resize-control.handle {
 
 .card-footer {
   padding: 8px 15px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The file a linked subflow lives in. */
+.node-link-badge {
+  font-size: 0.75rem;
+  color: var(--bs-secondary-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.node-link-badge.broken {
+  color: var(--bs-warning-text-emphasis);
 }
 
 /* Bodies and labels scroll when the text is longer than the node. Keep the scrollbar thin and only
@@ -292,7 +310,36 @@ body > .mdxeditor-popup-container {
   color: var(--bs-secondary-color);
 }
 
+/* Source mode is a CodeMirror editor with its own light colours; make it follow the app's colour mode. */
+.flow-md-editor .cm-editor,
+.flow-md-editor .cm-editor .cm-scroller,
+.flow-md-editor .cm-editor .cm-content {
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+.flow-md-editor .cm-editor .cm-cursor {
+  border-left-color: var(--bs-body-color);
+}
+
+.flow-md-editor .cm-editor .cm-gutters {
+  background-color: var(--dropdown-bg);
+  color: var(--bs-secondary-color);
+  border-right: 1px solid var(--bs-border-color);
+}
+
+.flow-md-editor .cm-editor .cm-activeLine,
+.flow-md-editor .cm-editor .cm-activeLineGutter {
+  background-color: var(--dropdown-hover);
+}
+
+.flow-md-editor .cm-editor .cm-selectionBackground,
+.flow-md-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background-color: rgba(13, 110, 253, 0.35);
+}
+
 .flow-md-editor .mdxeditor-source-editor {
+  background-color: var(--bs-body-bg);
   max-height: 22rem;
   overflow-y: auto;
 }

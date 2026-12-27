@@ -20,6 +20,7 @@ export function toMermaid({ flow, nodes, edges }: FlowContents): string {
   const shape = (n: NodeRecord) => {
     const label = mermaidText(nodeLabel(n.data) || n.kind);
     const id = alias.get(n.id);
+    if (n.link) return `${id}[["${label} (linked: ${mermaidText(n.link.path)})"]]`;
     if (n.sections.subflow) return `${id}[["${label} (subflow)"]]`;
     switch (n.kind) {
       case 'decision':
@@ -75,7 +76,8 @@ export function toOutline({ flow, nodes, edges }: FlowContents): string {
   for (const n of nodes) {
     const parts = [`- [${n.kind}] ${name(n.id)} (id ${n.id})`];
     if (n.parentId) parts.push(`inside "${name(n.parentId)}"`);
-    if (n.sections.subflow && typeof n.data.flowId === 'string') parts.push(`opens flow ${n.data.flowId}`);
+    if (n.link) parts.push(n.link.flowId ? `opens flow ${n.link.flowId} in ${n.link.path}` : `linked file ${n.link.path} cannot be opened: ${n.link.error ?? 'unknown error'}`);
+    else if (n.sections.subflow && typeof n.data.flowId === 'string') parts.push(`opens flow ${n.data.flowId}`);
     const body = typeof n.data.body === 'string' && n.data.body.trim() ? `: ${n.data.body.trim().replace(/\s+/g, ' ').slice(0, 200)}` : '';
     lines.push(parts.join(', ') + body);
     for (const e of edges.filter((e) => e.source === n.id)) {

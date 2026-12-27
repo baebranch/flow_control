@@ -5,7 +5,8 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { Database } from './db/database';
 import { SCHEMA_VERSION } from './db/migrations';
-import { FlowError, FlowService } from './service/flow-service';
+import { FlowError, type FlowService } from './service/flow-service';
+import { LinkedFlowService, type LinkHost } from './service/linked-flow-service';
 import { projectFileName, PROJECT_EXTENSION } from './paths';
 import { createProjectSchema, type CreateProjectInput } from '../shared/schemas';
 import type { ChangeEvent, ProjectInfo } from '../shared/types';
@@ -15,6 +16,10 @@ export interface ProjectSession {
   filePath: string;
   db: Database;
   service: FlowService;
+  /** True while the file is open only because other projects link to it (no window of its own). */
+  hidden: boolean;
+  /** Canonical paths of the open projects that link to this file. */
+  linkedBy: Set<string>;
   info(): ProjectInfo;
 }
 
@@ -36,7 +41,7 @@ function backupBeforeMigration(db: Database, filePath: string): void {
   if (!fs.existsSync(backup)) db.copyTo(backup);
 }
 
-export class ProjectManager {
+export class ProjectManager implements LinkHost {
   private readonly sessions = new Map<string, ProjectSession>();
   private readonly emitter = new EventEmitter();
 
@@ -53,8 +58,9 @@ export class ProjectManager {
     return () => this.emitter.off('closed', listener);
   }
 
+  /** Projects the user has open. Files that are open only because another project links to them are not listed. */
   list(): ProjectSession[] {
-    return [...this.sessions.values()];
+    return [...this.sessions.values()].filter((s) => !s.hidden);
   }
 
   get(projectId: string): ProjectSession | undefined {
@@ -69,22 +75,78 @@ export class ProjectManager {
 
   findByPath(filePath: string): ProjectSession | undefined {
     const key = canonical(filePath);
-    return this.list().find((s) => canonical(s.filePath) === key);
+    return [...this.sessions.values()].find((s) => canonical(s.filePath) === key);
   }
 
   /** Opens a .flow file, or returns the existing session if it is already open. */
   open(filePath: string): ProjectSession {
     const existing = this.findByPath(filePath);
-    if (existing) return existing;
+    if (existing) {
+      existing.hidden = false; // a file that was open only as a link target now has a window
+      return existing;
+    }
+    return this.openFile(filePath, false);
+  }
+
+  private openFile(filePath: string, hidden: boolean): ProjectSession {
     const resolved = path.resolve(filePath);
     if (!fs.existsSync(resolved)) throw new FlowError(`File not found: ${resolved}`);
     const db = new Database(resolved);
     try {
       backupBeforeMigration(db, resolved);
-      return this.register(resolved, db, new FlowService(db));
+      return this.register(resolved, db, new LinkedFlowService(db, this), hidden);
     } catch (err) {
       db.close();
       throw err;
+    }
+  }
+
+  // ----- links (LinkHost) -----
+
+  /** Opens a linked file for `owner` (a file path). The file stays open while any project links to it. */
+  acquire(filePath: string, owner: string): FlowService {
+    const session = this.sessionFor(filePath);
+    session.linkedBy.add(canonical(owner));
+    return session.service;
+  }
+
+  private sessionFor(filePath: string): ProjectSession {
+    const existing = this.findByPath(filePath);
+    if (existing) return existing;
+    try {
+      return this.openFile(filePath, true);
+    } catch (err) {
+      if (err instanceof FlowError) throw err;
+      throw new FlowError(`Cannot open ${path.resolve(filePath)}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** True if `target` is `owner`, or links to it directly or through other files. */
+  wouldCycle(owner: string, target: string): boolean {
+    const goal = canonical(owner);
+    const seen = new Set<string>();
+    const queue = [target];
+    const openedHere: ProjectSession[] = [];
+    try {
+      while (queue.length > 0) {
+        const file = queue.shift()!;
+        const key = canonical(file);
+        if (key === goal) return true;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        try {
+          const before = this.findByPath(file);
+          const session = this.sessionFor(file);
+          if (!before) openedHere.push(session);
+          queue.push(...session.service.linkTargets());
+        } catch {
+          // a file that cannot be opened links to nothing we can follow
+        }
+      }
+      return false;
+    } finally {
+      // Files opened only to look at their links are closed again unless something now needs them.
+      for (const session of openedHere) if (session.hidden && session.linkedBy.size === 0) this.close(session.id);
     }
   }
 
@@ -105,7 +167,7 @@ export class ProjectManager {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const db = new Database(file);
     try {
-      return this.register(file, db, FlowService.initialize(db, value));
+      return this.register(file, db, LinkedFlowService.createInitialized(db, this, value), false);
     } catch (err) {
       db.close();
       fs.rmSync(file, { force: true });
@@ -125,26 +187,49 @@ export class ProjectManager {
     const db = new Database(file);
     try {
       db.run(`UPDATE meta SET value = ? WHERE key = 'id'`, randomUUID());
-      return this.register(file, db, new FlowService(db));
+      const service = new LinkedFlowService(db, this);
+      service.rebaseLinks(); // relative link paths were relative to the old folder
+      return this.register(file, db, service, false);
     } catch (err) {
       db.close();
       throw err;
     }
   }
 
+  /**
+   * Closes a project's window state. The file stays open (hidden) while other open projects still link to it,
+   * and is closed for real once nothing needs it.
+   */
   close(projectId: string): void {
     const session = this.sessions.get(projectId);
     if (!session) return;
+    if (session.linkedBy.size > 0) {
+      session.hidden = true;
+      this.emitter.emit('closed', projectId);
+      return;
+    }
     this.sessions.delete(projectId);
+    session.service.dispose();
     session.db.close();
+    // This project no longer holds the files it linked to.
+    const key = canonical(session.filePath);
+    for (const other of [...this.sessions.values()]) {
+      if (other.linkedBy.delete(key) && other.hidden && other.linkedBy.size === 0) this.close(other.id);
+    }
     this.emitter.emit('closed', projectId);
   }
 
   closeAll(): void {
+    for (const session of [...this.sessions.values()]) session.hidden = true;
     for (const id of [...this.sessions.keys()]) this.close(id);
+    // Links that loop would keep each other open; at shutdown nothing needs to stay.
+    for (const session of [...this.sessions.values()]) {
+      session.linkedBy.clear();
+      this.close(session.id);
+    }
   }
 
-  private register(filePath: string, db: Database, service: FlowService): ProjectSession {
+  private register(filePath: string, db: Database, service: FlowService, hidden: boolean): ProjectSession {
     const meta = service.getMeta();
     if (this.sessions.has(meta.id)) {
       throw new FlowError('A copy of this project with the same id is already open. Close it first.');
@@ -155,6 +240,8 @@ export class ProjectManager {
       filePath,
       db,
       service,
+      hidden,
+      linkedBy: new Set(),
       info: () => ({ ...service.getMeta(), filePath }),
     };
     this.sessions.set(meta.id, session);

@@ -14,6 +14,7 @@ A desktop app for designing, architecting and visualizing systems and processes 
 ## Features
 
 - **Nested flows.** A *SubFlow* node opens its own flow. Breadcrumbs take you back up.
+- **Linked flow files.** A subflow can be another `.flow` file. It opens in place, and changes made inside it are saved to that file.
 - **One file per project.** A project is a single `.flow` file (an SQLite database) that you can keep anywhere, for example in a synced folder.
 - **Several projects at once**, each in its own window. Window positions and the last flow you viewed are remembered.
 - **Undo and redo** for every change, including changes made by AI clients.
@@ -63,7 +64,7 @@ Every node has the same parts, and you choose which it shows:
 |---|---|---|
 | Kind | Process, Decision, Input, Output, Resource, Start, Stop | What the node is. Shown as a small shape in the corner (a diamond for Decision, a circle for Start) and as the border colour. Change the colours in Settings → Node kinds. They are saved in the project file. |
 | Template | Card, Compact | The layout and styling. Card has a title and body. Compact is a short, body-only node. |
-| Sections | Header, Body, Subflow | Header is a plain-text title. Body is Markdown. Subflow adds an **Open** button and a child flow. Hiding a section keeps its content. Turning Subflow off deletes the child flow. |
+| Sections | Header, Body, Subflow | Header is a plain-text title. Body is Markdown. Subflow adds an **Open** button and a child flow: a new flow, a link to another `.flow` file, or a copy of one. Hiding a section keeps its content. Turning Subflow off deletes the child flow (for a link, only the link). |
 
 Titles are plain text and are always the largest heading on a node. Links in Markdown are shown but never opened from a node, and raw HTML is shown as text.
 
@@ -109,7 +110,14 @@ With **Require a bearer token** turned on, the snippet also carries the token:
 
 Clients that only speak the older HTTP+SSE transport can use `http://127.0.0.1:47615/sse`. Clients that can only launch local commands, such as some versions of Claude Desktop, can use a bridge: `npx mcp-remote http://127.0.0.1:47615/mcp`. The port can be changed in Settings; if it is taken, Settings shows an error instead of picking another one.
 
-**Tools:** `list_projects`, `open_project`, `create_project`, `list_flows`, `get_flow`, `describe_flow` (Mermaid or a text outline), `search`, `list_node_types`, `create_node`, `update_node`, `move_node`, `delete_node`, `connect_nodes`, `update_edge`, `delete_edge`, `create_subflow`, `apply_layout`, `undo`, `redo`. Flows are also exposed as read-only resources at `flow://<projectId>/<flowId>`. Node bodies and labels are Markdown, and edges take a `direction` (`none`, `forward`, `backward` or `both`) that sets their arrows.
+**Tools:** `list_projects`, `open_project`, `create_project`, `list_flows`, `get_flow`, `describe_flow` (Mermaid or a text outline), `search`, `list_node_types`, `create_node`, `update_node`, `move_node`, `delete_node`, `connect_nodes`, `update_edge`, `delete_edge`, `create_subflow` (new, linked or copied from a file), `embed_subflow`, `import_flow`, `export_flow`, `apply_layout`, `layout_settings`, `undo`, `redo`. Flows are also exposed as read-only resources at `flow://<projectId>/<flowId>`. Node bodies and labels are Markdown, and edges take a `direction` (`none`, `forward`, `backward` or `both`) that sets their arrows.
+
+**Charts that can be rebuilt.** To generate a chart (for example from code structure) and rebuild it later without confusion:
+
+- Choose the ids yourself, from names. `create_node`, `connect_nodes`, `create_subflow` and `create_project` take an `id`. A subflow whose node id you chose gets the child flow id `<node id>.flow`, and a project with a chosen id gets the root flow `<id>.root`.
+- Write the whole flow with `import_flow`. It matches nodes and edges by id in one undo step, leaves unchanged rows alone, deletes the ones you no longer list, and with `positions: "keep"` keeps positions someone moved by hand.
+- Compare builds with the `hash` from `export_flow`. The export leaves out timestamps and undo history and sorts by id, so the hash changes only when the chart changes. The `.flow` file itself still differs between builds in its timestamps.
+- Give nodes a `width` and `height`. Auto-layout uses the settings stored in the project (`layout_settings`), so a layout repeats across app versions.
 
 Tools work on the project in the focused window, or the only open project, unless you pass a `projectId`. Edits apply immediately, briefly highlight the nodes they changed, and can be undone like any of your own edits. Tools carry read-only and destructive hints, so your client's permission settings decide what needs approval.
 

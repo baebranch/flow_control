@@ -34,6 +34,11 @@ async function setup() {
   return { ...f, store, wrap };
 }
 
+function pickKind(name: string) {
+  fireEvent.click(screen.getByLabelText('Kind'));
+  fireEvent.click(screen.getByRole('option', { name }));
+}
+
 function fieldByLabel(label: string): HTMLInputElement | HTMLTextAreaElement {
   return screen.getByLabelText(label) as HTMLInputElement;
 }
@@ -45,7 +50,7 @@ describe('NewNodeModal', () => {
     render(wrap(<NewNodeModal show parentId={null} onClose={onClose} />));
 
     expect(fieldByLabel('title')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'decision' } });
+    pickKind('Decision');
     fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'compact' } });
     // The compact template starts without a header.
     expect(screen.queryByLabelText('title')).toBeNull();
@@ -57,6 +62,20 @@ describe('NewNodeModal', () => {
     const [node] = service.getFlow(service.getRootFlow().id).nodes;
     expect(node).toMatchObject({ kind: 'decision', template: 'compact', sections: { header: false, body: true, subflow: false }, data: { body: 'Hello "world"' }, parentId: null });
     await waitFor(() => expect(store.getState().nodes).toHaveLength(1));
+  });
+
+  it('will not create a node without a header or a body, and says why', async () => {
+    const { wrap, service } = await setup();
+    const onClose = vi.fn();
+    render(wrap(<NewNodeModal show parentId={null} onClose={onClose} />));
+    fireEvent.click(screen.getByLabelText('Header'));
+    fireEvent.click(screen.getByLabelText('Body'));
+    expect(screen.getByTestId('no-content-warning')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(service.getFlow(service.getRootFlow().id).nodes).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText('Header'));
+    expect(screen.queryByTestId('no-content-warning')).toBeNull();
   });
 
   it('creates a nested node inside the parent', async () => {
@@ -105,7 +124,7 @@ describe('EditNodeModal', () => {
   it('changes the kind and template', async () => {
     const { wrap, service, node } = await withNode('card', { title: 'T' });
     render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
-    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'stop' } });
+    pickKind('Stop');
     fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'compact' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     await waitFor(() => expect(service.getNode(node.id)).toMatchObject({ kind: 'stop', template: 'compact' }));

@@ -52,6 +52,14 @@ export function fakeApi() {
     applyLayout: wrap('applyLayout', (id: string) => {
       applyLayout(service, id, 'user');
     }),
+    getLayoutSettings: wrap('getLayoutSettings', (id?: string) => service.getLayoutSettings(id)),
+    setLayoutSettings: wrap('setLayoutSettings', (i, id?: string) => service.setLayoutSettings(i, id)),
+    importFlow: wrap('importFlow', (i) => service.importFlow(i)),
+    exportFlow: wrap('exportFlow', (id?: string, o?) => service.exportFlow(id, o)),
+    chooseFlowFile: wrap('chooseFlowFile', () => null),
+    linkSubflow: wrap('linkSubflow', (i) => service.linkSubflow(i)),
+    copyFileAsSubflow: wrap('copyFileAsSubflow', (i) => service.copyFileAsSubflow(i)),
+    embedLink: wrap('embedLink', (id: string) => service.embedLink(id)),
     search: wrap('search', (q: string) => service.search(q)),
     getKindColors: wrap('getKindColors', () => service.getKindColors()),
     setKindColors: wrap('setKindColors', (c) => service.setKindColors(c)),
