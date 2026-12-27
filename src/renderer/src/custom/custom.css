@@ -31,6 +31,30 @@ div.react-flow__node.react-flow__node-flow {
   pointer-events: none;
 }
 
+/* Marks a node with a subflow (double-click opens it). Sits left of the kind icon. */
+.subflow-icon {
+  /* The same 16px box and top offset as .kind-icon, 4px to its left, with the glyph centred in it. */
+  position: absolute;
+  top: 5.25px;
+  right: 26px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--kind-color, var(--node-fg));
+  pointer-events: none;
+}
+
+/* Bootstrap Icons nudge the glyph down to sit on a text baseline; here it must sit in the box. */
+.subflow-icon::before {
+  display: block;
+  vertical-align: 0;
+}
+
 /* Node kind colours in the settings dialog. */
 .kind-color-row {
   display: flex;
@@ -56,6 +80,15 @@ div.react-flow__node.react-flow__node-flow {
 /* Compact: the body is the whole node. Pad it like a card body, top and left aligned, with room for the corner icon. */
 .template-compact .node-label {
   padding: 8px 30px 8px 15px;
+}
+
+/* A subflow node has two corner icons. */
+.has-subflow.template-card .card-title {
+  padding-right: 48px;
+}
+
+.has-subflow.template-compact .node-label {
+  padding-right: 50px;
 }
 
 div.react-flow__resize-control {

@@ -19,12 +19,15 @@ import {
   SCOPE_SEPARATOR as SEP,
   storedLinkPath,
   type ActivityEntry,
+  type ImportRow,
   type InitializeOptions,
   type LinkRow,
 } from './flow-service';
-import { fileSubflowSchema } from '../../shared/schemas';
+import { attachFileSchema, fileSubflowSchema } from '../../shared/schemas';
 import type {
+  AttachFileInput,
   CreateEdgeInput,
+  DetachImportInput,
   CreateNodeInput,
   ExportOptions,
   FileSubflowInput,
@@ -48,8 +51,10 @@ import type {
   HistoryState,
   ImportSummary,
   LayoutSettings,
+  NodeImport,
   NodeLink,
   NodeRecord,
+  RefreshSummary,
   SearchHit,
   Viewport,
 } from '../../shared/types';
@@ -60,6 +65,11 @@ export interface LinkHost {
   acquire(filePath: string, owner: string): FlowService;
   /** True if linking `target` from `owner` would make a loop: same file, or `target` already links back to `owner`. */
   wouldCycle(owner: string, target: string): boolean;
+  /**
+   * Runs fn on a project file without holding it open afterwards (unless something else has it open), so the file
+   * can still be moved or replaced. Throws FlowError if it cannot be opened.
+   */
+  read<T>(filePath: string, fn: (service: FlowService) => T): T;
 }
 
 const MAX_TRACKED_STEPS = 500;
@@ -206,13 +216,20 @@ export class LinkedFlowService extends FlowService {
     }
   }
 
-  /** Adds link information to the nodes of this file that link to another file. */
+  /** Adds link and import information to the nodes of this file that link to or import another file. */
   private decorate(nodes: NodeRecord[]): NodeRecord[] {
     const rows = new Map(this.listLinks().map((r) => [r.id, r]));
-    if (rows.size === 0) return nodes;
+    const imports = new Map<string, NodeImport[]>();
+    for (const row of this.listImports()) {
+      const entry: NodeImport = { id: row.id, path: row.path, absolutePath: row.absolute_path, found: this.resolveLinkPath(row) !== null };
+      imports.set(row.node_id, [...(imports.get(row.node_id) ?? []), entry]);
+    }
+    if (rows.size === 0 && imports.size === 0) return nodes;
     return nodes.map((n) => {
       const row = rows.get(n.id);
-      return row ? { ...n, link: this.describeLink(row) } : n;
+      const list = imports.get(n.id);
+      if (!row && !list) return n;
+      return { ...n, ...(row ? { link: this.describeLink(row) } : {}), ...(list ? { imports: list } : {}) };
     });
   }
 
@@ -476,36 +493,109 @@ export class LinkedFlowService extends FlowService {
       return this.mapNode(loc.scope, this.backend(loc.scope).copyFileAsSubflow({ ...value, flowId: loc.local, parentId }, actor));
     }
     const target = this.projectFile(value.filePath);
-    const content = this.host.acquire(target, this.db.filePath).exportFlow(undefined, { absolutePaths: true }).flow;
+    this.validateLink(target);
     const nodeId = value.id ?? randomUUID();
-    const title = value.title ?? content.name;
-    // The copy's ids are prefixed with the new node's id, so the same file can be copied again and ids stay unique.
-    const copy = remapFlow(content, nodeId, this.rebaser());
-    this.importFlow(
+    const source = this.readSource(target, nodeId);
+    const node = this.insertImportedNode(
       {
+        id: nodeId,
         flowId: value.flowId,
-        prune: false,
-        positions: 'replace',
-        nodes: [
-          {
-            id: nodeId,
-            kind: value.kind,
-            template: value.template,
-            sections: { header: true, body: true, subflow: true },
-            data: { title, body: value.body ?? content.description },
-            x: value.x ?? 0,
-            y: value.y ?? 0,
-            width: value.width,
-            height: value.height,
-            parentId: value.parentId,
-            flow: { ...copy, id: derivedFlowId(nodeId), name: title, description: value.body ?? content.description },
-          },
-        ],
+        kind: value.kind,
+        template: value.template,
+        sections: { header: true, body: true, subflow: true },
+        data: { title: value.title ?? source.name, body: value.body ?? source.description },
+        x: value.x ?? 0,
+        y: value.y ?? 0,
+        width: value.width,
+        height: value.height,
+        parentId: value.parentId,
       },
+      { id: source.projectId, path: storedLinkPath(this.db.filePath, target), absolutePath: target },
+      source.content,
       actor,
-      'copy_file_as_subflow',
     );
-    return this.decorateOne(this.readNode(nodeId));
+    return this.decorateOne(node);
+  }
+
+  /**
+   * Reads another file's content for importing into node `nodeId`. Every id is prefixed with
+   * "<node id>.<that file's project id>", so two files never clash, and the same file always maps to the same ids.
+   */
+  private readSource(target: string, nodeId: string): { projectId: string; prefix: string; name: string; description: string; content: ExportedFlow } {
+    // Imports only need the file while it is read, so it is not kept open (it can still be replaced or regenerated).
+    const { projectId, flow } = this.host.read(target, (service) => ({
+      projectId: service.getMeta().id,
+      flow: service.exportFlow(undefined, { absolutePaths: true }).flow,
+    }));
+    const prefix = `${nodeId}.${projectId}`;
+    return { projectId, prefix, name: flow.name, description: flow.description, content: remapFlow(flow, prefix, this.rebaser()) };
+  }
+
+  override attachFile(input: AttachFileInput, actor: Actor = 'user'): NodeRecord {
+    const value = parse(attachFileSchema, input);
+    const loc = this.locate(value.nodeId);
+    if (loc) return this.mapNode(loc.scope, this.backend(loc.scope).attachFile({ ...value, nodeId: loc.local }, actor));
+    this.readNode(value.nodeId); // a clear error before the file is opened
+    const target = this.projectFile(value.filePath);
+    this.validateLink(target);
+    if (value.mode === 'link') {
+      const root = this.host.acquire(target, this.db.filePath).getRootFlow();
+      const node = this.attachLink(value.nodeId, { link: { path: storedLinkPath(this.db.filePath, target), absolutePath: target } }, root.name, actor);
+      return this.decorateOne(node);
+    }
+    const source = this.readSource(target, value.nodeId);
+    const node = this.applyImport(value.nodeId, { id: source.prefix, path: storedLinkPath(this.db.filePath, target), absolutePath: target }, source.content, source.name, actor);
+    return this.decorateOne(node);
+  }
+
+  override detachImport(input: DetachImportInput, actor: Actor = 'user'): NodeRecord {
+    const loc = this.locate(input?.nodeId);
+    if (loc) return this.mapNode(loc.scope, this.backend(loc.scope).detachImport({ ...input, nodeId: loc.local }, actor));
+    return this.decorateOne(super.detachImport(input, actor));
+  }
+
+  /**
+   * Re-reads every file imported into this project and syncs its copy, removals included: the file is the source.
+   * Files imported into linked files are refreshed too. A file that cannot be read keeps its copy as it was.
+   */
+  override refreshImports(actor: Actor = 'user'): RefreshSummary {
+    return this.once(
+      () => this.refreshAcross(actor),
+      () => ({ refreshed: 0, errors: [] }),
+    );
+  }
+
+  private refreshAcross(actor: Actor): RefreshSummary {
+    const summary: RefreshSummary = { refreshed: 0, errors: [] };
+    const updates: { row: ImportRow; content: ExportedFlow }[] = [];
+    for (const row of this.listImports()) {
+      const target = this.resolveLinkPath(row);
+      if (!target) {
+        summary.errors.push({ nodeId: row.node_id, path: row.path, error: `File not found: ${path.resolve(path.dirname(this.db.filePath), row.path)}` });
+        continue;
+      }
+      try {
+        const source = this.readSource(target, row.node_id);
+        // A file can be replaced by another project; its rows would get other ids. Keep the import as it was then.
+        if (source.prefix !== row.id) throw new FlowError(`${path.basename(target)} is now a different project. Import it again to use it.`);
+        updates.push({ row: { ...row, path: storedLinkPath(this.db.filePath, target), absolute_path: target }, content: source.content });
+        summary.refreshed++;
+      } catch (err) {
+        summary.errors.push({ nodeId: row.node_id, path: row.path, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    this.applyRefresh(updates, actor);
+    // Linked files may hold imports of their own.
+    for (const owner of this.ownerIds()) {
+      try {
+        const inner = this.backend(owner).refreshImports(actor);
+        summary.refreshed += inner.refreshed;
+        summary.errors.push(...inner.errors.map((e) => ({ ...e, nodeId: ns(owner, e.nodeId) })));
+      } catch {
+        // a missing linked file already shows as a broken link
+      }
+    }
+    return summary;
   }
 
   override embedLink(nodeId: string, actor: Actor = 'user'): NodeRecord {

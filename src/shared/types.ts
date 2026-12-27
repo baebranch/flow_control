@@ -49,6 +49,17 @@ export interface NodeLink {
   error: string | null;
 }
 
+/** A file whose content was copied into a node's subflow. The copy is refreshed from the file. */
+export interface NodeImport {
+  /** Prefix of the imported rows' ids. Also identifies the import. */
+  id: string;
+  /** As stored: relative to this project file when possible. */
+  path: string;
+  absolutePath: string;
+  /** False when the file is at neither path; the copy then stays as it was. */
+  found: boolean;
+}
+
 export interface NodeRecord {
   id: string;
   flowId: string;
@@ -67,6 +78,8 @@ export interface NodeRecord {
   data: Record<string, unknown>;
   /** Set when the node's subflow lives in another file. */
   link: NodeLink | null;
+  /** Files copied into the node's subflow, refreshed from those files. */
+  imports: NodeImport[];
   createdAt: string;
   updatedAt: string;
 }
@@ -156,6 +169,14 @@ export interface ImportCounts {
   updated: number;
   deleted: number;
   unchanged: number;
+}
+
+/** What refreshing the imported files did. */
+export interface RefreshSummary {
+  /** Imports whose file was read (whether or not anything changed). */
+  refreshed: number;
+  /** Imports that could not be refreshed; their copies stay as they were. */
+  errors: { nodeId: string; path: string; error: string }[];
 }
 
 export interface ImportSummary {

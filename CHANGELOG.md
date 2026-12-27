@@ -10,6 +10,43 @@ version needs an entry here before it is merged. See [Releasing](README.md#relea
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
+Imported files that stay current, files as subflows from the Edit dialog, and double-click to open a subflow.
+
+**Project files are upgraded when this version opens them** (schema version 5 records imported
+files). A copy of the old file is saved next to it first as `name.flow.v<N>.bak`, where N is its
+old schema version.
+
+### Changed
+
+- *Copy a file* is now *Import a file*: the copy remembers its file and is refreshed from it (see below).
+  *Copy into this project* on a linked subflow still makes a one-time copy.
+- The **Refresh** button also re-reads imported files.
+
+### Added
+
+- **Imported files**: a file's content can be imported into a subflow. The project re-reads the file
+  when it opens and when you press **Refresh**: new nodes and edges are added, changed ones updated
+  and removed ones deleted. Nodes of your own in the subflow are kept, and so are your edges to
+  imported nodes unless that node is removed. Edits to imported nodes are replaced by the file's
+  version. A file that cannot be found keeps its copy as it was. The Edit dialog lists a subflow's
+  imports, with *Stop refreshing* (keep the nodes) and *Remove*. Imported files are not held open,
+  so they can be replaced or regenerated while the project is open.
+- The Edit node dialog can fill a subflow from a file: link or import a file when the subflow is
+  turned on, import a file into an existing subflow, replace a subflow with a link, or link a
+  different file. Each is one undo step.
+- Double-click a subflow node to open it. The **Open** button stays. Subflow nodes show a small icon
+  beside the kind icon, a link icon when the subflow is another file.
+- MCP `refresh_imports` re-reads imported files. `create_subflow` with `mode: "copy"` now makes a
+  refreshable import.
+
+### Fixed
+
+- Importing two files with the same node ids into one subflow made the second overwrite the first.
+  Imported ids are now prefixed with the subflow node's id and the file's project id.
+- Imports that would loop back to the project (directly or through other files) are refused.
+
 ## [0.4.0] - 2026-12-27
 
 Flow-chart node kinds, subflows that live in other `.flow` files, and charts that can be
@@ -193,7 +230,8 @@ PyInstaller) for drawing nested flow diagrams with React Flow.
 - Subflow nodes that open a nested flow, with breadcrumb navigation.
 - Edit and delete for nodes and edges, and a details panel for the selection.
 
-[Unreleased]: https://github.com/baebranch/flow_control/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/baebranch/flow_control/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/baebranch/flow_control/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/baebranch/flow_control/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/baebranch/flow_control/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/baebranch/flow_control/compare/v0.1.0...v0.2.0

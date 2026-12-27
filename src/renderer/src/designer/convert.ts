@@ -2,7 +2,7 @@
 import { MarkerType, type Edge, type EdgeMarker, type Node } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 import { defaultKindColors, isEdgeDirection, type EdgeDirection, type KindColors, type NodeSections } from '../../../shared/registry';
-import type { EdgeRecord, NodeLink, NodeRecord } from '../../../shared/types';
+import type { EdgeRecord, NodeImport, NodeLink, NodeRecord } from '../../../shared/types';
 
 export function kindColor(colors: KindColors, kind: string): string {
   return colors[kind] ?? defaultKindColors()[kind] ?? '#6c757d';
@@ -16,6 +16,8 @@ export interface FlowNodeData extends Record<string, unknown> {
   fields: Record<string, unknown>;
   /** Set when the subflow is another project file. */
   link: NodeLink | null;
+  /** Files copied into the subflow, refreshed from those files. */
+  imports: NodeImport[];
 }
 
 /** All nodes render with one component. */
@@ -29,7 +31,7 @@ export function toFlowNode(record: NodeRecord, previous?: FlowNode, highlighted 
     id: record.id,
     type: FLOW_NODE_TYPE,
     position: { x: record.x, y: record.y },
-    data: { kind: record.kind, template: record.template, sections: record.sections, fields: record.data, link: record.link ?? null },
+    data: { kind: record.kind, template: record.template, sections: record.sections, fields: record.data, link: record.link ?? null, imports: record.imports ?? [] },
     // The kind's colour: the node's border highlight and corner icon read it.
     style: { '--kind-color': kindColor(colors, record.kind) } as CSSProperties,
     selected: previous?.selected ?? false,

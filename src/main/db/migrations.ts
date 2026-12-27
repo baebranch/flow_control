@@ -93,6 +93,18 @@ export const MIGRATIONS: readonly Migration[] = [
     absolute_path TEXT NOT NULL
   );
   `,
+  // 5: files imported (copied) into a subflow, so the copy can be refreshed from the file.
+  // id is the prefix of every imported row's id: "<node id>.<source project id>". A file imported twice into the
+  // same subflow is one import; two different files never share a prefix.
+  `
+  CREATE TABLE imports (
+    id            TEXT PRIMARY KEY,
+    node_id       TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    path          TEXT NOT NULL,
+    absolute_path TEXT NOT NULL
+  );
+  CREATE INDEX imports_node ON imports(node_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

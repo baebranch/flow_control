@@ -6,6 +6,8 @@ import Alert from 'react-bootstrap/Alert';
 import { useReactFlow } from '@xyflow/react';
 import { DEFAULT_KIND, DEFAULT_TEMPLATE, fieldsForSections, templateSections, type FieldKind, type NodeSections } from '../../../shared/registry';
 import { NodeShapeFields } from './node_shape_fields';
+import { SubflowFileFields, type SubflowFileAction, type SubflowFileOption } from './subflow_file_fields';
+import { IMPORT_HELP } from './subflow_text';
 import { useDesigner, useFlowApi } from './store';
 import { errorMessage } from '../api';
 // The WYSIWYG editor is large (MDXEditor + CodeMirror), so it loads the first time a node modal opens.
@@ -51,42 +53,11 @@ export function NodeFields({ fields, values, onChange, idPrefix }: { fields: Rec
   );
 }
 
-/** Where a new subflow's content comes from: a new flow in this project, a link to another file, or a copy of one. */
-export type SubflowSource = 'new' | 'link' | 'copy';
-
-const SOURCE_HELP: Record<SubflowSource, string> = {
-  new: 'An empty flow inside this project.',
-  link: "The other file's root flow. Changes made inside it are saved to that file.",
-  copy: "A copy of the other file's content, saved in this project. The other file is not changed.",
-};
-
-function SubflowSourceFields({ source, filePath, onSource, onChoose }: { source: SubflowSource; filePath: string | null; onSource: (s: SubflowSource) => void; onChoose: () => void }) {
-  return (
-    <Form.Group className="mb-3" controlId="NewNode.subflowSource">
-      <Form.Label>Subflow content</Form.Label>
-      <div className="d-flex flex-wrap gap-4">
-        {(
-          [
-            ['new', 'New flow'],
-            ['link', 'Link to a file'],
-            ['copy', 'Copy a file'],
-          ] as const
-        ).map(([value, label]) => (
-          <Form.Check key={value} type="radio" name="NewNode.subflowSource" id={`NewNode.subflowSource.${value}`} label={label} checked={source === value} onChange={() => onSource(value)} />
-        ))}
-      </div>
-      <Form.Text muted className="d-block">{SOURCE_HELP[source]}</Form.Text>
-      {source !== 'new' && (
-        <div className="d-flex align-items-center gap-2 mt-2">
-          <Button variant="outline-secondary" size="sm" onClick={onChoose}>
-            Choose file…
-          </Button>
-          <span className="small text-truncate" data-testid="subflow-file">{filePath ?? 'No file chosen'}</span>
-        </div>
-      )}
-    </Form.Group>
-  );
-}
+const NEW_SUBFLOW_OPTIONS: SubflowFileOption[] = [
+  { value: 'none', label: 'New flow', help: 'An empty flow inside this project.' },
+  { value: 'link', label: 'Link to a file', help: "The other file's root flow. Changes made inside it are saved to that file." },
+  { value: 'copy', label: 'Import a file', help: IMPORT_HELP },
+];
 
 /** Creates a node in the current flow, or a nested node when parentId is set. */
 export default function NewNodeModal({ show, onClose, parentId }: { show: boolean; onClose: () => void; parentId: string | null }) {
@@ -100,18 +71,18 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
   const [sections, setSections] = useState<NodeSections>(templateSections(DEFAULT_TEMPLATE));
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [source, setSource] = useState<SubflowSource>('new');
+  const [source, setSource] = useState<SubflowFileAction>('none');
   const [filePath, setFilePath] = useState<string | null>(null);
 
   useEffect(() => {
     if (show) {
       setValues({});
-      setSource('new');
+      setSource('none');
       setFilePath(null);
     }
   }, [show]);
 
-  const fromFile = sections.subflow && source !== 'new';
+  const fromFile = sections.subflow && source !== 'none';
   const needsFile = fromFile && !filePath;
 
   const fields = fieldsForSections(sections);
@@ -177,19 +148,7 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
           />
           {empty && <NoContentWarning />}
           {sections.subflow && (
-            <SubflowSourceFields
-              source={source}
-              filePath={filePath}
-              onSource={setSource}
-              onChoose={async () => {
-                try {
-                  const chosen = await api.chooseFlowFile();
-                  if (chosen) setFilePath(chosen);
-                } catch (err) {
-                  setError(errorMessage(err));
-                }
-              }}
-            />
+            <SubflowFileFields idPrefix="NewNode" options={NEW_SUBFLOW_OPTIONS} action={source} filePath={filePath} onAction={setSource} onFile={setFilePath} />
           )}
           <NodeFields fields={fields} values={values} onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))} idPrefix="NewNode" />
         </Modal.Body>

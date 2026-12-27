@@ -337,7 +337,7 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     {
       title: 'Create subflow',
       description:
-        'Creates a subflow node. Without filePath it creates a new child flow in this project; data.flowId is the flow to add nodes into. With filePath (another .flow file) and mode "link" (default), the subflow is that file\'s root flow: edits inside it are written to that file, and link.flowId is the flow to add nodes into. mode "copy" copies the file\'s content into this project instead.',
+        'Creates a subflow node. Without filePath it creates a new child flow in this project; data.flowId is the flow to add nodes into. With filePath (another .flow file) and mode "link" (default), the subflow is that file\'s root flow: edits inside it are written to that file, and link.flowId is the flow to add nodes into. mode "copy" imports the file\'s content into this project instead; the copy is refreshed from the file when the project opens and by refresh_imports (removals included).',
       inputSchema: {
         projectId,
         flowId,
@@ -365,6 +365,18 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
         'ai',
       );
     }),
+  );
+
+  server.registerTool(
+    'refresh_imports',
+    {
+      title: 'Refresh imported files',
+      description:
+        'Re-reads every .flow file imported into the project (create_subflow with mode "copy") and syncs its copy: new rows are added, changed ones updated, removed ones deleted. Rows that did not come from a file are kept. Runs by itself when a project opens; call it after changing an imported file.',
+      inputSchema: { projectId },
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    run((a: { projectId?: string }) => resolve(a.projectId).service.refreshImports('ai')),
   );
 
   server.registerTool(

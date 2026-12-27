@@ -6,8 +6,34 @@ import Alert from 'react-bootstrap/Alert';
 import { DEFAULT_KIND, DEFAULT_TEMPLATE, fieldsForSections, templateSections, type FieldKind, type NodeSections } from '../../../shared/registry';
 import { NodeFields, NoContentWarning, hasContentSection } from './new_modal';
 import { NodeShapeFields } from './node_shape_fields';
+import { SubflowFileFields, type SubflowFileAction, type SubflowFileOption } from './subflow_file_fields';
 import { useDesigner, useFlowApi } from './store';
 import { errorMessage } from '../api';
+import { IMPORT_HELP, IMPORT_REFRESH } from './subflow_text';
+
+/** File choices for a node that is getting its subflow now. */
+const NEW_SUBFLOW: SubflowFileOption[] = [
+  { value: 'none', label: 'New flow', help: 'An empty flow inside this project.' },
+  { value: 'link', label: 'Link to a file', help: "The other file's root flow. Changes made inside it are saved to that file." },
+  { value: 'copy', label: 'Import a file', help: IMPORT_HELP },
+];
+
+/** File choices for a node that has a subflow in this project. */
+const LOCAL_SUBFLOW: SubflowFileOption[] = [
+  { value: 'none', label: 'Keep as it is', help: 'The subflow stays in this project.' },
+  {
+    value: 'copy',
+    label: 'Import a file',
+    help: `Adds the other file's content to this subflow, next to what is there. ${IMPORT_REFRESH}`,
+  },
+  { value: 'link', label: 'Link to a file instead', help: "Replaces this subflow with the other file's root flow. Changes made inside it are then saved to that file." },
+];
+
+/** File choices for a node whose subflow is another file. */
+const LINKED_SUBFLOW: SubflowFileOption[] = [
+  { value: 'none', label: 'Keep the link', help: 'The subflow stays the linked file.' },
+  { value: 'link', label: 'Link a different file', help: 'The subflow becomes the root flow of the file you choose. Neither file is changed.' },
+];
 
 /** Edits a node's kind, template, sections and the fields those sections show. */
 export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | null; onClose: () => void }) {
@@ -19,9 +45,13 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
   const [sections, setSections] = useState<NodeSections>(templateSections(DEFAULT_TEMPLATE));
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [fileAction, setFileAction] = useState<SubflowFileAction>('none');
+  const [filePath, setFilePath] = useState<string | null>(null);
 
   useEffect(() => {
     if (!node) return;
+    setFileAction('none');
+    setFilePath(null);
     setKind(node.data.kind);
     setTemplate(node.data.template);
     setSections(node.data.sections);
@@ -37,6 +67,11 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
   if (!node) return null;
   const link = node.data.link;
   const removingSubflow = node.data.sections.subflow && !sections.subflow;
+  const hadSubflow = node.data.sections.subflow;
+  const fileOptions = !hadSubflow ? NEW_SUBFLOW : link ? LINKED_SUBFLOW : LOCAL_SUBFLOW;
+  const useFile = sections.subflow && fileAction !== 'none';
+  const needsFile = useFile && !filePath;
+  const replacingLocal = useFile && hadSubflow && !link && fileAction === 'link';
 
   async function embed() {
     if (!node) return;
@@ -44,6 +79,18 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
     try {
       await api.embedLink(node.id);
       onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function detach(importId: string, removeContent: boolean) {
+    if (!node) return;
+    setBusy(true);
+    try {
+      await api.detachImport({ nodeId: node.id, importId, removeContent });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -67,7 +114,13 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
         data[field] = fieldKind === 'number' && raw !== '' ? Number(raw) : raw;
       }
       // Hidden sections are not sent, so their content stays on the node.
-      await api.updateNode({ id: node.id, kind, template, sections, data });
+      if (useFile && filePath) {
+        // The file sets the subflow, so the update must not create an empty child flow first.
+        await api.updateNode({ id: node.id, kind, template, sections: { ...sections, subflow: hadSubflow }, data });
+        await api.attachFile({ nodeId: node.id, filePath, mode: fileAction === 'link' ? 'link' : 'copy' });
+      } else {
+        await api.updateNode({ id: node.id, kind, template, sections, data });
+      }
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -106,10 +159,41 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
               )}
             </Alert>
           )}
+          {sections.subflow && node.data.imports.length > 0 && (
+            <div className="mb-3" data-testid="subflow-imports">
+              <div className="form-label">Imported files</div>
+              {node.data.imports.map((imp) => (
+                <div key={imp.id} className="d-flex align-items-center gap-2 mb-1">
+                  <i className={`bi ${imp.found ? 'bi-file-earmark-arrow-down' : 'bi-exclamation-triangle text-warning'}`} aria-hidden="true"></i>
+                  <span className="small text-truncate flex-grow-1" title={imp.absolutePath}>
+                    {imp.path}
+                    {!imp.found && ' (not found; the copy is kept as it was)'}
+                  </span>
+                  <Button variant="outline-secondary" size="sm" disabled={busy} onClick={() => void detach(imp.id, false)} title="Keep the copied nodes, but stop refreshing them from the file">
+                    Stop refreshing
+                  </Button>
+                  <Button variant="outline-danger" size="sm" disabled={busy} onClick={() => void detach(imp.id, true)} title="Delete the nodes this file copied in">
+                    Remove
+                  </Button>
+                </div>
+              ))}
+              <Form.Text muted>Refreshed from the files when the project opens and when you press Refresh.</Form.Text>
+            </div>
+          )}
+          {sections.subflow && (
+            <SubflowFileFields idPrefix="EditNode" options={fileOptions} action={fileAction} filePath={filePath} onAction={setFileAction} onFile={setFilePath} />
+          )}
+          {replacingLocal && (
+            <Alert variant="warning" data-testid="subflow-replace-warning">
+              Linking a file deletes this subflow&apos;s current content from the project. You can undo this afterwards.
+            </Alert>
+          )}
           {removingSubflow && (
             <Alert variant="warning" data-testid="subflow-removal-warning">
               {link
                 ? 'Turning off the subflow removes the link. The linked file is not changed. You can undo this afterwards.'
+                : node.data.imports.length > 0
+                ? 'Turning off the subflow deletes its child flow, everything in it and its imports. The imported files are not changed. You can undo this afterwards.'
                 : 'Turning off the subflow deletes its child flow and everything in it. You can undo this afterwards.'}
             </Alert>
           )}
@@ -120,7 +204,7 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
-          <Button variant="primary" type="submit" disabled={busy || empty}>
+          <Button variant="primary" type="submit" disabled={busy || empty || needsFile}>
             Update
           </Button>
         </Modal.Footer>

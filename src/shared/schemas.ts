@@ -253,6 +253,28 @@ export const layoutSettingsSchema = z
   .partial()
   .strict();
 
+/**
+ * Sets an existing node's subflow from another project file, in one undo step. link: the subflow becomes that
+ * file's root flow (a local subflow's content is deleted; an existing link is moved). copy: the file's content is
+ * copied into the node's subflow (added to a local subflow; importing the same file again updates that copy).
+ */
+export const attachFileSchema = z
+  .object({
+    nodeId: id,
+    filePath: z.string().min(1).max(4096),
+    mode: z.enum(['link', 'copy']),
+  })
+  .strict();
+
+/** Stops refreshing an import. removeContent also deletes the nodes and edges it copied in. */
+export const detachImportSchema = z
+  .object({
+    nodeId: id,
+    importId: id,
+    removeContent: z.boolean(),
+  })
+  .strict();
+
 /** Creates a node whose subflow is the root flow of another project file (a link), or a copy of that file's content. */
 export const fileSubflowSchema = z
   .object({
@@ -285,3 +307,5 @@ export type ImportFlowInput = z.input<typeof importFlowSchema>;
 export type ExportOptions = z.input<typeof exportOptionsSchema>;
 export type LayoutSettingsInput = z.input<typeof layoutSettingsSchema>;
 export type FileSubflowInput = z.input<typeof fileSubflowSchema>;
+export type AttachFileInput = z.input<typeof attachFileSchema>;
+export type DetachImportInput = z.input<typeof detachImportSchema>;

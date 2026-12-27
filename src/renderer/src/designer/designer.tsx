@@ -321,7 +321,7 @@ export default function Designer() {
               <button type="button" className="island-btn icon" onClick={() => void store.getState().back()} disabled={visited.length === 0 && path.length < 2} title="Back" aria-label="Back">
                 <i className="bi bi-arrow-left"></i>
               </button>
-              <button type="button" className="island-btn icon" onClick={() => void store.getState().reload()} title="Refresh" aria-label="Refresh">
+              <button type="button" className="island-btn icon" onClick={() => void store.getState().refresh()} title="Refresh (also re-reads imported files)" aria-label="Refresh">
                 <i className="bi bi-arrow-clockwise"></i>
               </button>
             </div>

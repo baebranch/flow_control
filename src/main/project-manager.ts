@@ -41,6 +41,16 @@ function backupBeforeMigration(db: Database, filePath: string): void {
   if (!fs.existsSync(backup)) db.copyTo(backup);
 }
 
+/** Re-reads the files a project imports. A problem there must not stop the project from opening. */
+function refreshImports(session: ProjectSession): void {
+  try {
+    const { errors } = session.service.refreshImports('connector');
+    for (const e of errors) console.warn(`Import into node ${e.nodeId} (${e.path}) was not refreshed: ${e.error}`);
+  } catch (err) {
+    console.warn(`Imports of ${session.filePath} were not refreshed:`, err);
+  }
+}
+
 export class ProjectManager implements LinkHost {
   private readonly sessions = new Map<string, ProjectSession>();
   private readonly emitter = new EventEmitter();
@@ -82,23 +92,30 @@ export class ProjectManager implements LinkHost {
   open(filePath: string): ProjectSession {
     const existing = this.findByPath(filePath);
     if (existing) {
-      existing.hidden = false; // a file that was open only as a link target now has a window
+      if (existing.hidden) {
+        existing.hidden = false; // a file that was open only as a link target now has a window
+        refreshImports(existing);
+      }
       return existing;
     }
     return this.openFile(filePath, false);
   }
 
-  private openFile(filePath: string, hidden: boolean): ProjectSession {
+  private openFile(filePath: string, hidden: boolean, refresh = true): ProjectSession {
     const resolved = path.resolve(filePath);
     if (!fs.existsSync(resolved)) throw new FlowError(`File not found: ${resolved}`);
     const db = new Database(resolved);
+    let session: ProjectSession;
     try {
       backupBeforeMigration(db, resolved);
-      return this.register(resolved, db, new LinkedFlowService(db, this), hidden);
+      session = this.register(resolved, db, new LinkedFlowService(db, this), hidden);
     } catch (err) {
       db.close();
       throw err;
     }
+    // Imported files may have changed since the project was last open.
+    if (refresh) refreshImports(session);
+    return session;
   }
 
   // ----- links (LinkHost) -----
@@ -110,14 +127,25 @@ export class ProjectManager implements LinkHost {
     return session.service;
   }
 
-  private sessionFor(filePath: string): ProjectSession {
+  private sessionFor(filePath: string, refresh = true): ProjectSession {
     const existing = this.findByPath(filePath);
     if (existing) return existing;
     try {
-      return this.openFile(filePath, true);
+      return this.openFile(filePath, true, refresh);
     } catch (err) {
       if (err instanceof FlowError) throw err;
       throw new FlowError(`Cannot open ${path.resolve(filePath)}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Runs fn on a file and closes it again if it was opened only for this. Its own imports are not refreshed (not written). */
+  read<T>(filePath: string, fn: (service: FlowService) => T): T {
+    const before = this.findByPath(filePath);
+    const session = this.sessionFor(filePath, false);
+    try {
+      return fn(session.service);
+    } finally {
+      if (!before && session.hidden && session.linkedBy.size === 0) this.close(session.id);
     }
   }
 
@@ -136,7 +164,8 @@ export class ProjectManager implements LinkHost {
         seen.add(key);
         try {
           const before = this.findByPath(file);
-          const session = this.sessionFor(file);
+          // Only reading its links and imports: do not refresh (write to) a file nobody opened.
+          const session = this.sessionFor(file, false);
           if (!before) openedHere.push(session);
           queue.push(...session.service.linkTargets());
         } catch {

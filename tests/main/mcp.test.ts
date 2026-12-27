@@ -160,6 +160,7 @@ describe('MCP over HTTP', () => {
             'move_node',
             'open_project',
             'redo',
+            'refresh_imports',
             'search',
             'undo',
             'update_edge',

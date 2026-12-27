@@ -2,9 +2,11 @@
 // Project methods act on the project of the calling window; the main process
 // resolves it from the sender, so a window can only reach its own project.
 import type {
+  AttachFileInput,
   CreateEdgeInput,
   CreateNodeInput,
   CreateProjectInput,
+  DetachImportInput,
   ExportOptions,
   FileSubflowInput,
   ImportFlowInput,
@@ -32,6 +34,7 @@ import type {
   NodeRecord,
   ProjectMeta,
   RecentProject,
+  RefreshSummary,
   SearchHit,
   Viewport,
   WindowContext,
@@ -90,6 +93,12 @@ export interface FlowApi {
   copyFileAsSubflow(input: FileSubflowInput): Promise<NodeRecord>;
   /** Replaces a linked node's link with a copy of the linked file's content. */
   embedLink(nodeId: string): Promise<NodeRecord>;
+  /** Sets an existing node's subflow from another project file: a link to it, or a copy of its content. */
+  attachFile(input: AttachFileInput): Promise<NodeRecord>;
+  /** Re-reads every imported file and syncs its copy (removals included). */
+  refreshImports(): Promise<RefreshSummary>;
+  /** Stops refreshing an import; removeContent also deletes what it copied in. */
+  detachImport(input: DetachImportInput): Promise<NodeRecord>;
   search(query: string): Promise<SearchHit[]>;
   /** Highlight colour per node kind for this project (defaults filled in). */
   getKindColors(): Promise<KindColors>;
@@ -148,6 +157,9 @@ export const INVOKE_METHODS = [
   'linkSubflow',
   'copyFileAsSubflow',
   'embedLink',
+  'attachFile',
+  'refreshImports',
+  'detachImport',
   'search',
   'getKindColors',
   'setKindColors',

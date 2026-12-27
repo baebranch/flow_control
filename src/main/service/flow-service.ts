@@ -30,6 +30,7 @@ import { mergeLayout } from '../../shared/layout-settings';
 import {
   createEdgeSchema,
   createNodeSchema,
+  detachImportSchema,
   exportOptionsSchema,
   idListSchema,
   importFlowSchema,
@@ -44,6 +45,8 @@ import {
   viewportSchema,
   type CreateEdgeInput,
   type CreateNodeInput,
+  type AttachFileInput,
+  type DetachImportInput,
   type ExportOptions,
   type FileSubflowInput,
   type ImportFlowBody,
@@ -73,11 +76,20 @@ import type {
   LayoutSettings,
   NodeRecord,
   ProjectMeta,
+  RefreshSummary,
   SearchHit,
   Viewport,
 } from '../../shared/types';
 
-type Table = 'flows' | 'nodes' | 'edges' | 'links';
+type Table = 'flows' | 'nodes' | 'edges' | 'links' | 'imports';
+
+/** A row of the imports table: a file copied into a node's subflow. id is the prefix of the copied rows' ids. */
+export interface ImportRow {
+  id: string;
+  node_id: string;
+  path: string;
+  absolute_path: string;
+}
 
 /** A row of the links table: the owner node's id and where the linked file is. */
 export interface LinkRow {
@@ -134,6 +146,7 @@ const COLUMNS: Record<Table, readonly string[]> = {
   nodes: ['id', 'flow_id', 'parent_id', 'type', 'kind', 'template', 'sections', 'x', 'y', 'width', 'height', 'data', 'created_at', 'updated_at'],
   edges: ['id', 'flow_id', 'source', 'target', 'source_handle', 'target_handle', 'type', 'label', 'direction', 'data', 'created_at', 'updated_at'],
   links: ['id', 'path', 'absolute_path'],
+  imports: ['id', 'node_id', 'path', 'absolute_path'],
 };
 
 /** Ids of one file never contain this: it joins a link's id to the ids inside the linked file. */
@@ -593,6 +606,8 @@ export class FlowService {
         if (Object.keys(flowPatch).length) rec.update('flows', ownedFlowId, { ...flowPatch, updated_at: now() });
       }
       if (linked && !shape.sections.subflow) rec.delete('links', node.id);
+      // Without a subflow there is nothing to import into.
+      if (!shape.sections.subflow) this.deleteImportsOf(rec, node.id);
       return this.readNode(node.id);
     });
   }
@@ -630,6 +645,7 @@ export class FlowService {
     for (const id of [...plan.nodeIds].reverse()) {
       for (const flow of this.db.all<{ id: string }>('SELECT id FROM flows WHERE parent_node_id = ?', id)) rec.delete('flows', flow.id);
       rec.delete('links', id);
+      this.deleteImportsOf(rec, id);
       rec.delete('nodes', id);
     }
   }
@@ -731,20 +747,179 @@ export class FlowService {
     return fs.existsSync(row.absolute_path) ? row.absolute_path : null;
   }
 
-  /** Absolute paths of the linked files that exist. */
+  listImports(nodeId?: string): ImportRow[] {
+    return nodeId === undefined
+      ? this.db.all<ImportRow>('SELECT id, node_id, path, absolute_path FROM imports ORDER BY rowid')
+      : this.db.all<ImportRow>('SELECT id, node_id, path, absolute_path FROM imports WHERE node_id = ? ORDER BY rowid', nodeId);
+  }
+
+  /** Absolute paths of the files this file links to or imports, where they exist. Used to refuse loops. */
   linkTargets(): string[] {
-    return this.listLinks()
+    return [...this.listLinks(), ...this.listImports()]
       .map((row) => this.resolveLinkPath(row))
       .filter((p): p is string => p !== null);
   }
 
-  /** Rewrites each link's relative path for this file's current folder. Used after the file was copied. */
+  /** Rewrites each link's and import's relative path for this file's current folder. Used after the file was copied. */
   rebaseLinks(): void {
-    for (const row of this.listLinks()) {
-      const target = this.resolveLinkPath(row);
-      if (!target) continue;
-      this.db.run('UPDATE links SET path = ?, absolute_path = ? WHERE id = ?', storedLinkPath(this.db.filePath, target), target, row.id);
+    for (const table of ['links', 'imports'] as const) {
+      for (const row of this.db.all<LinkRow>(`SELECT id, path, absolute_path FROM ${table}`)) {
+        const target = this.resolveLinkPath(row);
+        if (!target) continue;
+        this.db.run(`UPDATE ${table} SET path = ?, absolute_path = ? WHERE id = ?`, storedLinkPath(this.db.filePath, target), target, row.id);
+      }
     }
+  }
+
+  /** Imported files are re-read by refreshImports, which needs other files; a single file has none. */
+  refreshImports(_actor: Actor = 'user'): RefreshSummary {
+    return { refreshed: 0, errors: [] };
+  }
+
+  /** Stops refreshing an import of a node's subflow, and with removeContent deletes what it copied in. One undo step. */
+  detachImport(input: DetachImportInput, actor: Actor = 'user'): NodeRecord {
+    const value = parse(detachImportSchema, input);
+    return this.mutate(actor, value.removeContent ? 'remove_import' : 'stop_import', (rec) => {
+      const row = this.db.get<ImportRow>('SELECT id, node_id, path, absolute_path FROM imports WHERE id = ? AND node_id = ?', value.importId, value.nodeId);
+      if (!row) throw new FlowError(`Node ${value.nodeId} has no import ${value.importId}.`);
+      if (value.removeContent) this.removeImported(rec, row.id, new Set(), new Set());
+      rec.delete('imports', row.id);
+      // Touch the node, so the change event names its flow and windows show the new list of imports.
+      rec.update('nodes', value.nodeId, { updated_at: now() });
+      return this.readNode(value.nodeId);
+    });
+  }
+
+  private deleteImportsOf(rec: Recorder, nodeId: string): void {
+    for (const row of this.listImports(nodeId)) rec.delete('imports', row.id);
+  }
+
+  /**
+   * Deletes the rows an import copied in (ids starting with "<prefix>.") except those to keep. A node that moved
+   * to another flow, or under another parent, is deleted too and created again where it now belongs.
+   */
+  private removeImported(rec: Recorder, prefix: string, keepNodes: Set<string>, keepEdges: Set<string>, placement = new Map<string, { flowId: string; parentId: string | null }>()): void {
+    const start = `${prefix}.`;
+    const rows = this.db.all<{ id: string; flow_id: string; parent_id: string | null }>('SELECT id, flow_id, parent_id FROM nodes WHERE substr(id, 1, ?) = ?', start.length, start);
+    const stale = rows
+      .filter((r) => {
+        if (!keepNodes.has(r.id)) return true;
+        const want = placement.get(r.id);
+        return want !== undefined && (want.flowId !== r.flow_id || want.parentId !== r.parent_id);
+      })
+      .map((r) => r.id);
+    if (stale.length > 0) this.applyDeletion(rec, this.collectDeletion(stale));
+    for (const e of this.db.all<{ id: string }>('SELECT id FROM edges WHERE substr(id, 1, ?) = ?', start.length, start)) {
+      if (!keepEdges.has(e.id)) rec.delete('edges', e.id);
+    }
+  }
+
+  /**
+   * Makes a node's subflow hold exactly the given (already prefixed) content for this import: missing rows are
+   * created, changed ones updated, and rows the file no longer has are deleted. Rows that did not come from the
+   * import are never touched. The node must have a local child flow.
+   */
+  private syncImport(rec: Recorder, row: ImportRow, content: ExportedFlow): void {
+    const owner = toNode(rec.read('nodes', row.node_id) as Row);
+    const childId = typeof owner.data.flowId === 'string' ? owner.data.flowId : null;
+    if (!childId) throw new FlowError(`Node ${row.node_id} has no subflow to import into.`);
+    // Where every imported node belongs, so a node that moved in the file is moved here too.
+    const keepNodes = new Set<string>();
+    const keepEdges = new Set<string>();
+    const placement = new Map<string, { flowId: string; parentId: string | null }>();
+    const walk = (flow: ExportedFlow, flowId: string) => {
+      for (const n of flow.nodes) {
+        keepNodes.add(n.id);
+        placement.set(n.id, { flowId, parentId: n.parentId });
+        if (n.flow && !n.link) walk(n.flow, n.flow.id);
+      }
+      for (const e of flow.edges) keepEdges.add(e.id);
+    };
+    walk(content, childId);
+    this.removeImported(rec, row.id, keepNodes, keepEdges, placement);
+    this.importBody(rec, childId, { nodes: content.nodes, edges: content.edges }, { positions: 'replace', prune: false }, emptyStats());
+  }
+
+  /**
+   * Imports content into a node's subflow and records where it came from, in one undo step. The subflow section is
+   * turned on and a local child flow created when the node has none. `title` names a subflow whose node has no title.
+   */
+  protected applyImport(nodeId: string, source: { id: string; path: string; absolutePath: string }, content: ExportedFlow, title: string, actor: Actor): NodeRecord {
+    return this.mutate(actor, 'import_file', (rec) => {
+      const node = this.readNode(nodeId);
+      if (rec.read('links', nodeId)) throw new FlowError(`Node ${nodeId} is linked to a file. Copy the linked file into this project first.`);
+      this.validateLink(source.absolutePath);
+      const data: Record<string, unknown> = { ...node.data };
+      if (typeof data.title !== 'string' || data.title.trim() === '') data.title = title || 'Subflow';
+      let childId = typeof node.data.flowId === 'string' ? node.data.flowId : null;
+      const ts = now();
+      const created = !childId;
+      if (!childId) {
+        childId = derivedFlowId(nodeId);
+        if (rec.read('flows', childId)) childId = randomUUID();
+        data.flowId = childId;
+      }
+      const sections = { ...node.sections, subflow: true, header: true };
+      rec.update('nodes', nodeId, { sections: JSON.stringify(sections), data: JSON.stringify(data), updated_at: ts });
+      if (created) rec.insert('flows', childFlowRow(childId, nodeId, data, ts));
+      const row: ImportRow = { id: source.id, node_id: nodeId, path: source.path, absolute_path: source.absolutePath };
+      const old = rec.read('imports', row.id);
+      if (!old) rec.insert('imports', { ...row });
+      else if (old.path !== row.path || old.absolute_path !== row.absolute_path) rec.update('imports', row.id, { path: row.path, absolute_path: row.absolute_path });
+      this.syncImport(rec, row, content);
+      return this.readNode(nodeId);
+    });
+  }
+
+  /** Creates a subflow node holding an import, in one undo step. */
+  protected insertImportedNode(input: CreateNodeInput, source: { id: string; path: string; absolutePath: string }, content: ExportedFlow, actor: Actor): NodeRecord {
+    const value = parse(createNodeSchema, input);
+    return this.mutate(actor, 'copy_file_as_subflow', (rec) => {
+      this.getFlowRecord(value.flowId);
+      const id = value.id ?? randomUUID();
+      assertPlainId(id, 'Node');
+      if (rec.read('nodes', id)) throw new FlowError(`Node ${id} already exists`);
+      if (value.parentId) this.assertParent(value.flowId, id, value.parentId);
+      this.validateLink(source.absolutePath);
+      const shape = newNodeShape(value);
+      shape.sections.subflow = true;
+      shape.sections.header = true;
+      const data: Record<string, unknown> = { ...shape.data };
+      if (typeof data.title !== 'string' || data.title.trim() === '') data.title = content.name || 'Subflow';
+      let childId = derivedFlowId(id);
+      if (rec.read('flows', childId)) childId = randomUUID();
+      data.flowId = childId;
+      const ts = now();
+      rec.insert('nodes', nodeRow(id, value, shape, data, ts));
+      rec.insert('flows', childFlowRow(childId, id, data, ts));
+      const row: ImportRow = { id: `${id}.${source.id}`, node_id: id, path: source.path, absolute_path: source.absolutePath };
+      rec.insert('imports', { ...row });
+      this.syncImport(rec, row, content);
+      return this.readNode(id);
+    });
+  }
+
+  /**
+   * Syncs imports with freshly read content, in one undo step (none when nothing changed). An import whose node no
+   * longer has a local subflow is dropped.
+   */
+  protected applyRefresh(updates: { row: ImportRow; content: ExportedFlow }[], actor: Actor): void {
+    if (updates.length === 0) return;
+    this.mutate(actor, 'refresh_imports', (rec) => {
+      for (const { row, content } of updates) {
+        const old = rec.read('imports', row.id);
+        if (!old) continue;
+        // The file was found by its fallback path, or the project moved: store where it is now.
+        if (old.path !== row.path || old.absolute_path !== row.absolute_path) rec.update('imports', row.id, { path: row.path, absolute_path: row.absolute_path });
+        const owner = rec.read('nodes', row.node_id);
+        const childId = owner ? toNode(owner).data.flowId : undefined;
+        if (typeof childId !== 'string') {
+          rec.delete('imports', row.id);
+          continue;
+        }
+        this.syncImport(rec, row, content);
+      }
+    });
   }
 
   /** Turns a link from an import into its stored form. */
@@ -770,6 +945,41 @@ export class FlowService {
   /** Replaces a link with a copy of the linked file's content. The file itself is not changed. */
   embedLink(_nodeId: string, _actor: Actor = 'user'): NodeRecord {
     throw new FlowError(LINKS_UNAVAILABLE);
+  }
+
+  /** Sets an existing node's subflow from another project file (link or copy). */
+  attachFile(_input: AttachFileInput, _actor: Actor = 'user'): NodeRecord {
+    throw new FlowError(LINKS_UNAVAILABLE);
+  }
+
+  /**
+   * Turns the subflow on for a node and makes it the root flow of another file, in one undo step. A local child
+   * flow (and anything imported into it) is deleted first; an existing link is replaced. The caller has checked the
+   * file; `title` names a subflow whose node has no title yet.
+   */
+  protected attachLink(nodeId: string, source: { link: { path: string; absolutePath: string } }, title: string, actor: Actor): NodeRecord {
+    return this.mutate(actor, 'link_file', (rec) => {
+      const node = this.readNode(nodeId);
+      const ownedFlowId = typeof node.data.flowId === 'string' ? node.data.flowId : null;
+      const link = rec.read('links', nodeId);
+      const data: Record<string, unknown> = { ...node.data };
+      if (typeof data.title !== 'string' || data.title.trim() === '') data.title = title || 'Subflow';
+      const sections = { ...node.sections, subflow: true, header: true };
+      const ts = now();
+
+      this.validateLink(source.link.absolutePath);
+      if (ownedFlowId) {
+        this.deleteChildFlow(rec, ownedFlowId);
+        delete data.flowId;
+      }
+      // The subflow is now the other file, so nothing is imported into it any more.
+      this.deleteImportsOf(rec, nodeId);
+      rec.update('nodes', nodeId, { sections: JSON.stringify(sections), data: JSON.stringify(data), updated_at: ts });
+      const row = { path: source.link.path, absolute_path: source.link.absolutePath };
+      if (link) rec.update('links', nodeId, row);
+      else rec.insert('links', { id: nodeId, ...row });
+      return this.readNode(nodeId);
+    });
   }
 
   /** Creates the node and its link row in one step. The caller has already checked the target file. */
@@ -1336,6 +1546,7 @@ function toNode(row: Row): NodeRecord {
     height: row.height === null ? null : Number(row.height),
     data,
     link: null,
+    imports: [],
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
@@ -1367,6 +1578,7 @@ function affectedIds(changes: RowChange[]): { flowIds: string[]; nodeIds: string
     const row = c.after ?? c.before;
     if (c.table === 'flows') flowIds.add(c.id);
     if (c.table === 'nodes' || c.table === 'links') nodeIds.add(c.id);
+    if (c.table === 'imports' && row && typeof row.node_id === 'string') nodeIds.add(row.node_id);
     if (c.table === 'edges') edgeIds.add(c.id);
     if (row && typeof row.flow_id === 'string') flowIds.add(row.flow_id);
   }

@@ -37,6 +37,8 @@ export interface DesignerActions {
   openFlow(flowId: string, options?: { pushHistory?: boolean }): Promise<void>;
   back(): Promise<void>;
   reload(): Promise<void>;
+  /** Re-reads imported files (syncing their copies), then reloads the flow. The Refresh button. */
+  refresh(): Promise<void>;
   handleChange(event: ChangeEvent): Promise<void>;
   applyNodeChanges(changes: NodeChangeset<FlowNode>): void;
   applyEdgeChanges(changes: EdgeChangeset<FlowEdge>): void;
@@ -171,6 +173,19 @@ export function createDesignerStore(api: FlowApi, options: { viewportDebounceMs?
           const root = await api.getRootFlow();
           await load(root.id, false);
         }
+      },
+
+      async refresh() {
+        try {
+          const { errors } = await api.refreshImports();
+          if (errors.length > 0) {
+            const files = errors.map((e) => `${e.path}: ${e.error}`).join('; ');
+            set({ error: `${errors.length === 1 ? 'An imported file was' : `${errors.length} imported files were`} not refreshed. ${files}` });
+          }
+        } catch (err) {
+          set({ error: errorMessage(err) });
+        }
+        await get().reload();
       },
 
       async handleChange(event) {
