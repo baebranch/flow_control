@@ -100,7 +100,7 @@ describe('designer store', () => {
     await store.getState().reload();
     store.setState({ nodes: store.getState().nodes.map((n) => ({ ...n, selected: true })) });
     service.updateNode({ id: a.id, data: { title: 'A2' } }, 'ai');
-    await vi.waitFor(() => expect(store.getState().nodes[0].data.title).toBe('A2'));
+    await vi.waitFor(() => expect(store.getState().nodes[0].data.fields.title).toBe('A2'));
     expect(store.getState().nodes[0].selected).toBe(true);
     expect(store.getState().history.canUndo).toBe(true);
   });

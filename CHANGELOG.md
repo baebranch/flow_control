@@ -10,6 +10,32 @@ version needs an entry here before it is merged. See [Releasing](README.md#relea
 
 ## [Unreleased]
 
+**Project files are upgraded when this version opens them** (schema version 3). A copy of the
+old file is saved next to it as `name.flow.v2.bak` first. Undo history is cleared by the upgrade.
+
+### Changed
+
+- Nodes now have a **kind** (Process, Decision, Input, Output, Resource, Start, Stop), a **template**
+  (Card or Compact) and **sections** (header, body, subflow) that can be turned on or off on any node.
+  The old node types map to these: Card is a Process card, Default a Process compact, Input and Output
+  keep their kind, Source is a Start card, and SubFlow is a Process card with the subflow section on.
+  The kind shows as a corner icon and a coloured border.
+- Every node has one handle per side, and each handle can start or end an edge. The node you drag
+  from is the edge's source and the node you drop on is its target. Existing edges are moved to the
+  matching side.
+- Hiding a section keeps its content. Turning the subflow section off deletes its child flow
+  and everything in it (undoable).
+
+### Added
+
+- Settings has a **Node kinds** section to choose each kind's colour. Colours are saved in the project file.
+- MCP: `create_node` and `update_node` take `kind`, `template` and `sections`. The old `type` argument still works but is deprecated. Edge handles are now `t`, `r`, `b` and `l`.
+- **Outline specs**: `npm run outline:lint`, `outline:check` and `outline:build` compile a hand-written YAML spec (groups, features, steps) into a three-level `.flow` project, Mermaid diagrams and Markdown pages. The same spec always gives the same charts. See [Outline specs](README.md#outline-specs).
+
+### Fixed
+
+- Dragging an edge from the top handle of a subflow card to the top handle of a source card did not connect.
+
 ## [0.3.0] - 2026-12-22
 
 Markdown in nodes, a visual editor for it, arrows on edges, and a colour mode setting.

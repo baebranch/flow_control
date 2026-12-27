@@ -2,7 +2,21 @@
 import { z } from 'zod';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { EDGE_DIRECTIONS, EDGE_DIRECTION_SLUGS, EDGE_TYPES, EDGE_TYPE_SLUGS, NODE_TYPES, NODE_TYPE_SLUGS, nodeLabel, type EdgeDirection } from '../../shared/registry';
+import {
+  EDGE_DIRECTIONS,
+  EDGE_DIRECTION_SLUGS,
+  EDGE_TYPES,
+  EDGE_TYPE_SLUGS,
+  HANDLE_IDS,
+  LEGACY_NODE_TYPES,
+  NODE_KINDS,
+  NODE_KIND_SLUGS,
+  NODE_TEMPLATES,
+  NODE_TEMPLATE_SLUGS,
+  nodeLabel,
+  type EdgeDirection,
+  type NodeSections,
+} from '../../shared/registry';
 import type { FlowContents, FlowRecord, ProjectInfo, RecentProject } from '../../shared/types';
 import { FlowError, type FlowService } from '../service/flow-service';
 import { applyLayout } from '../service/layout';
@@ -24,6 +38,7 @@ export const SERVER_NAME = 'flow-control';
 const projectId = z.string().optional().describe('Project id from list_projects. Defaults to the focused window, or the only open project.');
 const flowId = z.string().optional().describe("Flow id. Defaults to the project's root flow.");
 const data = z.record(z.string(), z.unknown());
+const sectionsInput = z.object({ header: z.boolean().optional(), body: z.boolean().optional(), subflow: z.boolean().optional() });
 
 function ok(value: unknown): CallToolResult {
   return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 1) }] };
@@ -38,8 +53,10 @@ function compactFlow({ flow, nodes, edges }: FlowContents) {
     flow: { id: flow.id, name: flow.name, description: flow.description, parentFlowId: flow.parentFlowId, parentNodeId: flow.parentNodeId },
     nodes: nodes.map((n) => ({
       id: n.id,
-      type: n.type,
-      label: nodeLabel(n.type, n.data),
+      kind: n.kind,
+      template: n.template,
+      sections: n.sections,
+      label: nodeLabel(n.data),
       data: n.data,
       x: Math.round(n.x),
       y: Math.round(n.y),
@@ -165,9 +182,17 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
 
   server.registerTool(
     'list_node_types',
-    { title: 'List node and edge types', description: 'Node types with their data fields and handle ids, and edge types.', inputSchema: {}, annotations: READ },
+    {
+      title: 'List node kinds, templates and edge types',
+      description:
+        'Node kinds (what a node is), templates (layout presets), sections (header = data.title, body = data.body as Markdown, subflow), the handle ids, and edge types. Every node has the same four handles and any of them can start or end an edge.',
+      inputSchema: {},
+      annotations: READ,
+    },
     run(() => ({
-      nodeTypes: NODE_TYPES.map((t) => ({ type: t.slug, name: t.name, description: t.description, fields: t.fields, sourceHandles: t.handles.source, targetHandles: t.handles.target })),
+      nodeKinds: NODE_KINDS.map((k) => ({ kind: k.slug, name: k.name, description: k.description })),
+      nodeTemplates: NODE_TEMPLATES.map((t) => ({ template: t.slug, name: t.name, description: t.description, defaultSections: t.sections })),
+      handles: { ids: HANDLE_IDS, meaning: { t: 'top', r: 'right', b: 'bottom', l: 'left' }, defaultSource: 'b', defaultTarget: 't' },
       edgeTypes: EDGE_TYPES.map((t) => ({ type: t.slug, name: t.name, description: t.description })),
       edgeDirections: EDGE_DIRECTIONS.map((d) => ({ direction: d.slug, name: d.name, description: d.description })),
     })),
@@ -179,11 +204,15 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     'create_node',
     {
       title: 'Create node',
-      description: 'Creates a node. data holds the type\'s fields (see list_node_types), e.g. {"title": "...", "body": "..."}. Type "subflow" also creates its child flow. parentId nests the node inside another node in the same flow (x/y are then relative to the parent).',
+      description:
+        'Creates a node. kind says what it is (default process), template its layout (default card), sections which parts it shows (missing ones follow the template). data holds title (header section) and body (Markdown, body section), e.g. {"title": "...", "body": "..."}. sections.subflow also creates a child flow. parentId nests the node inside another node in the same flow (x/y are then relative to the parent). The old "type" argument still works but is deprecated.',
       inputSchema: {
         projectId,
         flowId,
-        type: z.enum(NODE_TYPE_SLUGS),
+        kind: z.enum(NODE_KIND_SLUGS).optional(),
+        template: z.enum(NODE_TEMPLATE_SLUGS).optional(),
+        sections: sectionsInput.optional(),
+        type: z.enum(LEGACY_NODE_TYPES).optional().describe('Deprecated. Sets kind, template and sections from an old node type.'),
         data: data.optional(),
         x: z.number().optional(),
         y: z.number().optional(),
@@ -193,9 +222,12 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
       },
       annotations: WRITE,
     },
-    run((a: { projectId?: string; flowId?: string; type: string; data?: Record<string, unknown>; x?: number; y?: number; width?: number; height?: number; parentId?: string }) => {
+    run((a: { projectId?: string; flowId?: string; kind?: string; template?: string; sections?: Partial<NodeSections>; type?: (typeof LEGACY_NODE_TYPES)[number]; data?: Record<string, unknown>; x?: number; y?: number; width?: number; height?: number; parentId?: string }) => {
       const { service } = resolve(a.projectId);
-      return service.createNode({ flowId: flowOf(service, a.flowId), type: a.type, data: a.data ?? {}, x: a.x ?? 0, y: a.y ?? 0, width: a.width, height: a.height, parentId: a.parentId }, 'ai');
+      return service.createNode(
+        { flowId: flowOf(service, a.flowId), kind: a.kind, template: a.template, sections: a.sections, type: a.type, data: a.data ?? {}, x: a.x ?? 0, y: a.y ?? 0, width: a.width, height: a.height, parentId: a.parentId },
+        'ai',
+      );
     }),
   );
 
@@ -203,11 +235,15 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     'update_node',
     {
       title: 'Update node',
-      description: 'Updates a node. data is merged into existing data; set a key to null to remove it. Changing type to or from subflow is not allowed.',
+      description:
+        'Updates a node. data is merged into existing data; set a key to null to remove it. kind, template and sections change how the node looks; hidden sections keep their content. Setting sections.subflow to false deletes the child flow and everything in it (undoable).',
       inputSchema: {
         projectId,
         nodeId: z.string(),
-        type: z.enum(NODE_TYPE_SLUGS).optional(),
+        kind: z.enum(NODE_KIND_SLUGS).optional(),
+        template: z.enum(NODE_TEMPLATE_SLUGS).optional(),
+        sections: sectionsInput.optional(),
+        type: z.enum(LEGACY_NODE_TYPES).optional().describe('Deprecated. Sets kind, template and sections from an old node type.'),
         data: data.optional(),
         width: z.number().positive().nullable().optional(),
         height: z.number().positive().nullable().optional(),
@@ -215,9 +251,9 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
       },
       annotations: WRITE,
     },
-    run((a: { projectId?: string; nodeId: string; type?: string; data?: Record<string, unknown>; width?: number | null; height?: number | null; parentId?: string | null }) => {
+    run((a: { projectId?: string; nodeId: string; kind?: string; template?: string; sections?: Partial<NodeSections>; type?: (typeof LEGACY_NODE_TYPES)[number]; data?: Record<string, unknown>; width?: number | null; height?: number | null; parentId?: string | null }) => {
       const { service } = resolve(a.projectId);
-      return service.updateNode({ id: a.nodeId, type: a.type, data: a.data, width: a.width, height: a.height, parentId: a.parentId }, 'ai');
+      return service.updateNode({ id: a.nodeId, kind: a.kind, template: a.template, sections: a.sections, type: a.type, data: a.data, width: a.width, height: a.height, parentId: a.parentId }, 'ai');
     }),
   );
 
@@ -248,7 +284,7 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
     },
     run((a: { projectId?: string; flowId?: string; title: string; body?: string; x?: number; y?: number }) => {
       const { service } = resolve(a.projectId);
-      return service.createNode({ flowId: flowOf(service, a.flowId), type: 'subflow', data: { title: a.title, body: a.body ?? '' }, x: a.x ?? 0, y: a.y ?? 0 }, 'ai');
+      return service.createNode({ flowId: flowOf(service, a.flowId), sections: { header: true, body: true, subflow: true }, data: { title: a.title, body: a.body ?? '' }, x: a.x ?? 0, y: a.y ?? 0 }, 'ai');
     }),
   );
 
@@ -267,8 +303,8 @@ export function registerFlowTools(server: McpServer, ctx: McpContext): void {
         label: z.string().max(1000).optional(),
         type: z.enum(EDGE_TYPE_SLUGS).optional(),
         direction: z.enum(EDGE_DIRECTION_SLUGS).optional().describe('Arrowheads: none, forward (at target, default), backward (at source) or both.'),
-        sourceHandle: z.string().optional(),
-        targetHandle: z.string().optional(),
+        sourceHandle: z.enum(HANDLE_IDS).optional().describe('Side of the source node: t, r, b or l.'),
+        targetHandle: z.enum(HANDLE_IDS).optional().describe('Side of the target node: t, r, b or l.'),
       },
       annotations: WRITE,
     },

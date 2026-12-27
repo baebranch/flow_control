@@ -38,8 +38,8 @@ test('every island follows the colour mode and all island buttons are 38px', asy
         expect(await background(page, selector), `${selector} in ${mode}`).toBe(expected[mode]);
       }
       // Nodes follow the colour mode: light text on a dark node in dark mode, dark text on a white node in light mode.
-      expect(await background(page, '.react-flow__node-card'), `node background in ${mode}`).toBe(nodeColours[mode].bg);
-      expect(await color(page, '.react-flow__node-card .card-body'), `node text in ${mode}`).toBe(nodeColours[mode].fg);
+      expect(await background(page, '.react-flow__node-flow'), `node background in ${mode}`).toBe(nodeColours[mode].bg);
+      expect(await color(page, '.react-flow__node-flow .card-body'), `node text in ${mode}`).toBe(nodeColours[mode].fg);
       // Button text uses the island foreground in both places.
       const fg = await color(page, '.designer-toolbar .island-btn');
       expect(await color(page, '.react-flow__controls-button')).toBe(fg);

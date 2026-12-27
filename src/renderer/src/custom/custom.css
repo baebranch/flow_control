@@ -9,12 +9,61 @@
   padding: 3px !important;
 }
 
-div.react-flow__node.react-flow__node-source, div.react-flow__node.react-flow__node-card, div.react-flow__node-default, .react-flow__node-default, .react-flow__node-default, .react-flow__node-input, .react-flow__node-output, .react-flow__node-group, .react-flow__node-subflow {
+div.react-flow__node.react-flow__node-flow, .react-flow__node-group {
   /* Colours come from the node palette in index.css, which follows the colour mode. */
   border: 1px solid var(--node-border) !important;
   border-radius: 10px !important;
   background-color: var(--node-bg) !important;
   color: var(--node-fg) !important;
+}
+
+/* The kind colour (set per node as --kind-color) is the border highlight and the corner icon colour. */
+div.react-flow__node.react-flow__node-flow {
+  border-color: var(--kind-color, var(--node-border)) !important;
+}
+
+/* Positioned against the React Flow node (the .source-node must stay unpositioned, or it would clip the handles). */
+.kind-icon {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Node kind colours in the settings dialog. */
+.kind-color-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+
+.kind-color-name {
+  min-width: 6.5rem;
+}
+
+.kind-color-row input[type='color'] {
+  width: 3rem;
+  padding: 0.15rem;
+}
+
+/* Keep a title or label clear of the corner icon. */
+.template-card .card-title {
+  padding-right: 28px;
+}
+
+.template-compact .kind-icon {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Compact: the body is the whole node. Pad it like a card body, centre it vertically and leave room for the corner icon. */
+.template-compact .node-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 30px 8px 15px;
 }
 
 div.react-flow__resize-control {

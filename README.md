@@ -17,7 +17,7 @@ A desktop app for designing, architecting and visualizing systems and processes 
 - **One file per project.** A project is a single `.flow` file (an SQLite database) that you can keep anywhere, for example in a synced folder.
 - **Several projects at once**, each in its own window. Window positions and the last flow you viewed are remembered.
 - **Undo and redo** for every change, including changes made by AI clients.
-- **Six node types**, nested nodes, auto layout.
+- **Node kinds** (process, decision, input, output, resource, start, stop) with colours, templates and optional sections, nested nodes, auto layout.
 - **Markdown in nodes**, written in a visual editor: headings, lists, links, code and tables show on the node.
 - **Edges** in four styles, with labels and optional arrows at either or both ends.
 - **Light and dark modes** that follow your operating system, or that you pick in Settings.
@@ -52,18 +52,18 @@ Get the latest build from the [Releases page](https://github.com/baebranch/flow_
 
 1. **Create a project.** Choose **New project** in the picker. It is saved in your project library. Use **Create as…** to pick a folder yourself.
 2. **Add nodes.** Use the last button in the controls at the bottom left. Choose a type, fill in its fields, and it appears in the middle of the view. Bodies and labels are Markdown, written in a visual editor with a formatting toolbar. Its last button switches to the raw Markdown.
-3. **Connect them.** Drag from a handle (a dot on a node's edge) to a handle on another node. The arrow points at the node you drag to. Drag an end of an edge to reconnect it, or drop it on empty canvas to delete it.
+3. **Connect them.** Drag from a handle (a dot on a node's edge) to a handle on another node. Any handle can start or end an edge. The node you drag from is the source, and the arrow points at the node you drag to. Drag an end of an edge to reconnect it, or drop it on empty canvas to delete it.
 4. **Go deeper.** Create a *SubFlow* node and press **Open** on it. The title of the node is the name of its flow.
 5. **Edit.** Select a node for **Edit**, **Delete** and **Nested node** actions. Select an edge to change its style, its arrows or its label, or double-click it to go straight to the label. The details panel at the top right also holds auto layout and the style and arrows for new edges.
 6. **Undo mistakes** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> and redo with <kbd>Ctrl</kbd>+<kbd>Y</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). <kbd>Delete</kbd> removes the selection. Inside a node dialog, the same keys undo and redo your typing.
 
-| Node | Fields | Use it for |
+Every node has the same parts, and you choose which it shows:
+
+| Part | Choices | What it does |
 |---|---|---|
-| Card | title, body (Markdown) | A described step, system or actor. |
-| Source | title, body (Markdown) | A starting point: only has outgoing handles. |
-| Input / Output | label (Markdown) | A flow's entry and exit. |
-| Default | label (Markdown) | A plain step. |
-| SubFlow | title, body (Markdown) | A box that opens its own flow. |
+| Kind | Process, Decision, Input, Output, Resource, Start, Stop | What the node is. Shown as a small shape in the corner (a diamond for Decision, a circle for Start) and as the border colour. Change the colours in Settings → Node kinds. They are saved in the project file. |
+| Template | Card, Compact | The layout and styling. Card has a title and body. Compact is a short, body-only node. |
+| Sections | Header, Body, Subflow | Header is a plain-text title. Body is Markdown. Subflow adds an **Open** button and a child flow. Hiding a section keeps its content. Turning Subflow off deletes the child flow. |
 
 Titles are plain text and are always the largest heading on a node. Links in Markdown are shown but never opened from a node, and raw HTML is shown as text.
 
@@ -115,6 +115,22 @@ Tools work on the project in the focused window, or the only open project, unles
 
 **Security.** The server listens on `127.0.0.1` only. Requests with a non-loopback `Host`, or with a browser `Origin` header, are always rejected, so a web page in your browser cannot reach it even when no token is set. With the token off, any program on your computer can use the server while it is enabled. Turn the token on if that matters to you.
 
+## Outline specs
+
+An outline spec describes a product in plain language as **groups**, **features** and **steps**, in YAML that a person writes and reviews. A command compiles it into charts, so a non-technical reader can open a group, then a feature, and follow it. The same spec always gives the same charts: nothing is summarised or sorted by content, ids come from names, and the layout and edge order are fixed.
+
+```bash
+npm run outline:lint  -- <specDir>   # the spec's own rules
+npm run outline:check -- <specDir>   # lint, then compare the spec's references with the code
+npm run outline:build -- <specDir> [--skip-drift] [--no-flow] [--no-docs]
+```
+
+`build` checks first, then writes a `.flow` project (rebuilt from nothing every time, so hand edits are overwritten) and Markdown pages with Mermaid diagrams. It prints a graph hash: equal hashes mean identical charts.
+
+A spec folder holds `outline.config.yaml` (product name, surfaces, size limits, layout directions, what references are checked against, output paths) and `groups/*.yaml`, one group per file. The three levels become three flow levels: the product map (groups), a group (features), and a feature (steps). Each step is one of seven types, and the type fixes the node kind: `trigger` (start), `ask` (input), `do` (process), `check` (decision), `use` (resource), `result` (output), `end` (stop). Features carry a `status` (`built`, `partial`, `planned`) and `refs` to the code that implements them (`gql:`, `rest:`, `mcp:`, `doc:`, `file:`, `cmd:`). `check` fails when an operation, route or tool exists in the code but no feature describes it, or a ref points at something that is gone.
+
+The Rivver Go spec lives in `rivver_go/design/logic`, and its README explains how to write and change it. The code is in `scripts/outline/`; `tests/main/outline.test.ts` covers lint, determinism and the drift check. The scripts run the app's own TypeScript (the project file writer and the layout), so they use `node --experimental-transform-types` and a small loader; the npm scripts set that up.
+
 ## Build from source
 
 You need Node.js 22.18 or newer (24 recommended). No other tools.
@@ -146,9 +162,10 @@ src/shared/      types, zod schemas, node and edge type registry, API contract
 src/renderer/    React UI (project picker, designer)
 tests/           main/ and renderer/ (Vitest), e2e/ (Playwright), docs/ (README screenshots)
 scripts/         release notes, MCP smoke test
+  outline/       outline spec compiler (spec -> .flow, Mermaid, Markdown)
 ```
 
-**Adding a node type:** add it to `NODE_TYPES` in `src/shared/registry.ts` (fields, label field, handle ids), then add a component in `src/renderer/src/custom/` and register it in `nodeTypes` in `designer.tsx`. The registry feeds the forms, the validation and the MCP `list_node_types` tool.
+**Adding a node kind or template:** add it to `NODE_KINDS` or `NODE_TEMPLATES` in `src/shared/registry.ts`. All nodes render with `src/renderer/src/custom/flow_node.tsx`, so a new kind needs only an entry (and a shape in `kind_icon.tsx` if it uses a new one). The registry feeds the forms, the validation and the MCP `list_node_types` tool.
 
 </details>
 

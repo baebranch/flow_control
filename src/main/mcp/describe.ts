@@ -18,16 +18,29 @@ export function toMermaid({ flow, nodes, edges }: FlowContents): string {
 
   const lines = [`%% flow: ${mermaidText(flow.name)} (${flow.id})`, 'flowchart TD'];
   const shape = (n: NodeRecord) => {
-    const label = mermaidText(nodeLabel(n.type, n.data) || n.type);
-    if (n.type === 'subflow') return `${alias.get(n.id)}[["${label} (subflow)"]]`;
-    if (n.type === 'input') return `${alias.get(n.id)}(["${label}"])`;
-    if (n.type === 'output') return `${alias.get(n.id)}(["${label}"])`;
-    return `${alias.get(n.id)}["${label}"]`;
+    const label = mermaidText(nodeLabel(n.data) || n.kind);
+    const id = alias.get(n.id);
+    if (n.sections.subflow) return `${id}[["${label} (subflow)"]]`;
+    switch (n.kind) {
+      case 'decision':
+        return `${id}{"${label}"}`;
+      case 'input':
+        return `${id}[/"${label}"/]`;
+      case 'output':
+        return `${id}[\\"${label}"\\]`;
+      case 'resource':
+        return `${id}[("${label}")]`;
+      case 'start':
+      case 'stop':
+        return `${id}(["${label}"])`;
+      default:
+        return `${id}["${label}"]`;
+    }
   };
   const emit = (parent: string | null, indent: string) => {
     for (const n of children.get(parent) ?? []) {
       if (children.has(n.id)) {
-        lines.push(`${indent}subgraph ${alias.get(n.id)}_group["${mermaidText(nodeLabel(n.type, n.data) || n.type)}"]`);
+        lines.push(`${indent}subgraph ${alias.get(n.id)}_group["${mermaidText(nodeLabel(n.data) || n.kind)}"]`);
         lines.push(`${indent}  ${shape(n)}`);
         emit(n.id, `${indent}  `);
         lines.push(`${indent}end`);
@@ -55,14 +68,14 @@ export function toOutline({ flow, nodes, edges }: FlowContents): string {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const name = (id: string) => {
     const n = byId.get(id);
-    return n ? nodeLabel(n.type, n.data) || n.type : id;
+    return n ? nodeLabel(n.data) || n.kind : id;
   };
   const lines = [`Flow "${flow.name}" (${flow.id}): ${nodes.length} nodes, ${edges.length} edges.`];
   if (flow.description) lines.push(flow.description);
   for (const n of nodes) {
-    const parts = [`- [${n.type}] ${name(n.id)} (id ${n.id})`];
+    const parts = [`- [${n.kind}] ${name(n.id)} (id ${n.id})`];
     if (n.parentId) parts.push(`inside "${name(n.parentId)}"`);
-    if (n.type === 'subflow' && typeof n.data.flowId === 'string') parts.push(`opens flow ${n.data.flowId}`);
+    if (n.sections.subflow && typeof n.data.flowId === 'string') parts.push(`opens flow ${n.data.flowId}`);
     const body = typeof n.data.body === 'string' && n.data.body.trim() ? `: ${n.data.body.trim().replace(/\s+/g, ' ').slice(0, 200)}` : '';
     lines.push(parts.join(', ') + body);
     for (const e of edges.filter((e) => e.source === n.id)) {

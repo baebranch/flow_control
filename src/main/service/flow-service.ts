@@ -5,11 +5,29 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../db/database';
 import { migrate, SCHEMA_VERSION } from '../db/migrations';
-import { getNodeType, isEdgeDirection, nodeLabel } from '../../shared/registry';
+import {
+  DEFAULT_KIND,
+  DEFAULT_SOURCE_HANDLE,
+  DEFAULT_TARGET_HANDLE,
+  DEFAULT_TEMPLATE,
+  HANDLE_IDS,
+  defaultKindColors,
+  fromLegacyType,
+  getNodeKind,
+  getNodeTemplate,
+  isEdgeDirection,
+  isHandleId,
+  isLegacyNodeType,
+  nodeLabel,
+  templateSections,
+  type KindColors,
+  type NodeSections,
+} from '../../shared/registry';
 import {
   createEdgeSchema,
   createNodeSchema,
   idListSchema,
+  kindColorsSchema,
   moveNodesSchema,
   searchSchema,
   updateEdgeSchema,
@@ -19,6 +37,7 @@ import {
   viewportSchema,
   type CreateEdgeInput,
   type CreateNodeInput,
+  type KindColorsInput,
   type MoveNodesInput,
   type UpdateEdgeInput,
   type UpdateFlowInput,
@@ -76,7 +95,7 @@ export class FlowError extends Error {
 
 const COLUMNS: Record<Table, readonly string[]> = {
   flows: ['id', 'parent_node_id', 'name', 'description', 'viewport', 'is_root', 'created_at', 'updated_at'],
-  nodes: ['id', 'flow_id', 'parent_id', 'type', 'x', 'y', 'width', 'height', 'data', 'created_at', 'updated_at'],
+  nodes: ['id', 'flow_id', 'parent_id', 'type', 'kind', 'template', 'sections', 'x', 'y', 'width', 'height', 'data', 'created_at', 'updated_at'],
   edges: ['id', 'flow_id', 'source', 'target', 'source_handle', 'target_handle', 'type', 'label', 'direction', 'data', 'created_at', 'updated_at'],
 };
 
@@ -227,6 +246,38 @@ export class FlowService {
     return this.getMeta();
   }
 
+  // ----- node kind colours ----------------------------------------------------
+
+  /** Highlight colour for every node kind: the project's overrides on top of the defaults. */
+  getKindColors(): KindColors {
+    return { ...defaultKindColors(), ...this.kindColorOverrides() };
+  }
+
+  /** Saves colour overrides in the project file (not part of undo history). Returns the full set. */
+  setKindColors(input: KindColorsInput): KindColors {
+    const patch = parse(kindColorsSchema, input);
+    const defaults = defaultKindColors();
+    const overrides = { ...this.kindColorOverrides() };
+    for (const [kind, color] of Object.entries(patch)) {
+      // A kind set back to its default colour needs no override.
+      if (color.toLowerCase() === defaults[kind].toLowerCase()) delete overrides[kind];
+      else overrides[kind] = color.toLowerCase();
+    }
+    this.db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'kind_colors', JSON.stringify(overrides));
+    return this.getKindColors();
+  }
+
+  private kindColorOverrides(): KindColors {
+    const row = this.db.get<{ value: string }>(`SELECT value FROM meta WHERE key = 'kind_colors'`);
+    const stored = parseJson<Record<string, unknown>>(row?.value, {});
+    const known = defaultKindColors();
+    const result: KindColors = {};
+    for (const [kind, color] of Object.entries(stored)) {
+      if (kind in known && typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color)) result[kind] = color;
+    }
+    return result;
+  }
+
   // ----- reads --------------------------------------------------------------
 
   getRootFlow(): FlowRecord {
@@ -306,7 +357,7 @@ export class FlowService {
           .find((v) => v.toLowerCase().includes(needle));
         return text === undefined
           ? null
-          : { nodeId: node.id, flowId: node.flowId, flowName: String(row.flow_name), type: node.type, text: nodeLabel(node.type, node.data) || text };
+          : { nodeId: node.id, flowId: node.flowId, flowName: String(row.flow_name), kind: node.kind, text: nodeLabel(node.data) || text };
       })
       .filter((hit): hit is SearchHit => hit !== null);
   }
@@ -347,26 +398,18 @@ export class FlowService {
       if (rec.read('nodes', id)) throw new FlowError(`Node ${id} already exists`);
       if (value.parentId) this.assertParent(value.flowId, id, value.parentId);
       const ts = now();
-      const data: Record<string, unknown> = { ...value.data };
+      const shape = newNodeShape(value);
+      const data: Record<string, unknown> = { ...shape.data };
       delete data.flowId;
 
-      if (value.type === 'subflow') {
+      if (shape.sections.subflow) {
         const flowId = randomUUID();
         data.flowId = flowId;
         if (typeof data.title !== 'string' || data.title.trim() === '') data.title = 'Subflow';
-        rec.insert('nodes', nodeRow(id, value, data, ts));
-        rec.insert('flows', {
-          id: flowId,
-          parent_node_id: id,
-          name: String(data.title),
-          description: typeof data.body === 'string' ? data.body : '',
-          viewport: null,
-          is_root: 0,
-          created_at: ts,
-          updated_at: ts,
-        });
+        rec.insert('nodes', nodeRow(id, value, shape, data, ts));
+        rec.insert('flows', childFlowRow(flowId, id, data, ts));
       } else {
-        rec.insert('nodes', nodeRow(id, value, data, ts));
+        rec.insert('nodes', nodeRow(id, value, shape, data, ts));
       }
       return this.getNode(id);
     });
@@ -376,13 +419,17 @@ export class FlowService {
     const patch = parse(updateNodeSchema, input);
     return this.mutate(actor, 'update_node', (rec) => {
       const node = this.getNode(patch.id);
-      if (patch.type !== undefined && patch.type !== node.type && (patch.type === 'subflow' || node.type === 'subflow')) {
-        throw new FlowError('A node cannot be changed to or from the subflow type. Create a new node instead.');
-      }
       if (patch.parentId) this.assertParent(node.flowId, node.id, patch.parentId);
+      const shape = updatedNodeShape(node, patch);
+      const patchData = shape.data;
 
       const row: Row = { updated_at: now() };
-      if (patch.type !== undefined) row.type = patch.type;
+      if (shape.kind !== node.kind) row.kind = shape.kind;
+      if (shape.template !== node.template) {
+        row.template = shape.template;
+        row.type = shape.template;
+      }
+      if (JSON.stringify(shape.sections) !== JSON.stringify(node.sections)) row.sections = JSON.stringify(shape.sections);
       if (patch.x !== undefined) row.x = patch.x;
       if (patch.y !== undefined) row.y = patch.y;
       if (patch.width !== undefined) row.width = patch.width;
@@ -390,24 +437,38 @@ export class FlowService {
       if (patch.parentId !== undefined) row.parent_id = patch.parentId;
 
       let data = node.data;
-      if (patch.data !== undefined) {
+      if (patchData !== undefined) {
         data = { ...node.data };
-        for (const [key, value] of Object.entries(patch.data)) {
+        for (const [key, value] of Object.entries(patchData)) {
           if (key === 'flowId') continue; // owned by the service
           if (value === null) delete data[key];
           else data[key] = value;
         }
-        row.data = JSON.stringify(data);
       }
+
+      // Turning the subflow section on creates the child flow; turning it off deletes the child flow and everything in it.
+      const ownedFlowId = typeof node.data.flowId === 'string' ? node.data.flowId : null;
+      let createdFlow: string | null = null;
+      if (shape.sections.subflow && !ownedFlowId) {
+        createdFlow = randomUUID();
+        data = { ...data, flowId: createdFlow };
+        if (typeof data.title !== 'string' || data.title.trim() === '') data.title = 'Subflow';
+      } else if (!shape.sections.subflow && ownedFlowId) {
+        data = { ...data };
+        delete data.flowId;
+      }
+      if (data !== node.data) row.data = JSON.stringify(data);
       rec.update('nodes', node.id, row);
 
-      if (patch.type !== undefined && patch.type !== node.type) this.remapHandles(rec, node.id, patch.type);
-
-      if (node.type === 'subflow' && typeof data.flowId === 'string') {
+      if (createdFlow) {
+        rec.insert('flows', childFlowRow(createdFlow, node.id, data, now()));
+      } else if (!shape.sections.subflow && ownedFlowId) {
+        this.deleteChildFlow(rec, ownedFlowId);
+      } else if (ownedFlowId) {
         const flowPatch: Row = {};
         if (typeof data.title === 'string' && data.title !== node.data.title) flowPatch.name = data.title || 'Subflow';
         if (typeof data.body === 'string' && data.body !== node.data.body) flowPatch.description = data.body;
-        if (Object.keys(flowPatch).length) rec.update('flows', data.flowId, { ...flowPatch, updated_at: now() });
+        if (Object.keys(flowPatch).length) rec.update('flows', ownedFlowId, { ...flowPatch, updated_at: now() });
       }
       return this.getNode(node.id);
     });
@@ -434,15 +495,26 @@ export class FlowService {
     return this.mutate(actor, 'delete_nodes', (rec) => {
       for (const id of nodeIds) this.getNode(id);
       const plan = this.collectDeletion(nodeIds);
-      for (const id of plan.edgeIds) rec.delete('edges', id);
-      // Deepest rows first, so no FK cascade removes a row before it is recorded.
-      // A subflow's child flow is empty by the time its owner node comes up.
-      for (const id of [...plan.nodeIds].reverse()) {
-        for (const flow of this.db.all<{ id: string }>('SELECT id FROM flows WHERE parent_node_id = ?', id)) rec.delete('flows', flow.id);
-        rec.delete('nodes', id);
-      }
+      this.applyDeletion(rec, plan);
       return plan;
     });
+  }
+
+  private applyDeletion(rec: Recorder, plan: { nodeIds: string[]; edgeIds: string[] }): void {
+    for (const id of plan.edgeIds) rec.delete('edges', id);
+    // Deepest rows first, so no FK cascade removes a row before it is recorded.
+    // A subflow's child flow is empty by the time its owner node comes up.
+    for (const id of [...plan.nodeIds].reverse()) {
+      for (const flow of this.db.all<{ id: string }>('SELECT id FROM flows WHERE parent_node_id = ?', id)) rec.delete('flows', flow.id);
+      rec.delete('nodes', id);
+    }
+  }
+
+  /** Deletes a subflow's child flow with all its nodes, edges and nested subflows. */
+  private deleteChildFlow(rec: Recorder, flowId: string): void {
+    const roots = this.db.all<{ id: string }>('SELECT id FROM nodes WHERE flow_id = ? AND parent_id IS NULL', flowId).map((n) => n.id);
+    this.applyDeletion(rec, this.collectDeletion(roots));
+    rec.delete('flows', flowId);
   }
 
   // ----- edges --------------------------------------------------------------
@@ -598,28 +670,7 @@ export class FlowService {
     }
   }
 
-  /** After a type change, points connected edges at handles the new type has. */
-  private remapHandles(rec: Recorder, nodeId: string, type: string): void {
-    const def = getNodeType(type);
-    if (!def) return;
-    const ends: { column: 'source' | 'target'; handleColumn: 'source_handle' | 'target_handle'; handles: readonly string[] }[] = [
-      { column: 'source', handleColumn: 'source_handle', handles: def.handles.source },
-      { column: 'target', handleColumn: 'target_handle', handles: def.handles.target },
-    ];
-    for (const end of ends) {
-      const edges = this.db.all<Row>(`SELECT * FROM edges WHERE ${end.column} = ?`, nodeId);
-      if (edges.length > 0 && end.handles.length === 0) {
-        throw new FlowError(`A ${type} node has no ${end.column} handles, but this node has ${edges.length} edge(s) using it as ${end.column}. Delete those edges first.`);
-      }
-      for (const edge of edges) {
-        if (!end.handles.includes(String(edge[end.handleColumn]))) {
-          rec.update('edges', String(edge.id), { [end.handleColumn]: end.handles[0], updated_at: now() });
-        }
-      }
-    }
-  }
-
-  /** Checks both ends are in the flow and resolves handles (null picks the node type's default). */
+  /** Checks both ends are in the flow and resolves handles (null picks the default side). Any node can be either end. */
   private resolveEdgeEnds(
     flowId: string,
     source: string,
@@ -630,10 +681,8 @@ export class FlowService {
     const pick = (nodeId: string, kind: 'source' | 'target', requested: string | null | undefined): string => {
       const node = this.getNode(nodeId);
       if (node.flowId !== flowId) throw new FlowError(`Node ${nodeId} is not in flow ${flowId}.`);
-      const handles = getNodeType(node.type)?.handles[kind] ?? [];
-      if (handles.length === 0) throw new FlowError(`A ${node.type} node has no ${kind} handles, so it cannot be an edge ${kind}.`);
-      if (requested === null || requested === undefined) return handles[0];
-      if (!handles.includes(requested)) throw new FlowError(`Node ${nodeId} (${node.type}) has no ${kind} handle "${requested}". Valid: ${handles.join(', ')}.`);
+      if (requested === null || requested === undefined) return kind === 'source' ? DEFAULT_SOURCE_HANDLE : DEFAULT_TARGET_HANDLE;
+      if (!isHandleId(requested)) throw new FlowError(`Node ${nodeId} has no ${kind} handle "${requested}". Valid: ${HANDLE_IDS.join(', ')} (top, right, bottom, left).`);
       return requested;
     };
     return { sourceHandle: pick(source, 'source', sourceHandle), targetHandle: pick(target, 'target', targetHandle) };
@@ -667,12 +716,77 @@ export class FlowService {
 
 const FLOW_SELECT = `SELECT f.*, n.flow_id AS parent_flow_id FROM flows f LEFT JOIN nodes n ON n.id = f.parent_node_id`;
 
-function nodeRow(id: string, value: { flowId: string; type: string; x: number; y: number; width?: number | null; height?: number | null; parentId?: string | null }, data: Record<string, unknown>, ts: string): Row {
+interface NodeShape {
+  kind: string;
+  template: string;
+  sections: NodeSections;
+}
+
+/** The inputs that choose a node's shape. "type" is the deprecated shortcut. */
+interface ShapeInput {
+  kind?: string;
+  template?: string;
+  sections?: Partial<NodeSections>;
+  type?: string;
+}
+
+/** Kind, template, sections and data for a new node. A legacy "type" sets all three; explicit fields override it. */
+function newNodeShape(value: ShapeInput & { data: Record<string, unknown> }): NodeShape & { data: Record<string, unknown> } {
+  let kind = DEFAULT_KIND;
+  let template = DEFAULT_TEMPLATE;
+  let sections: NodeSections | null = null;
+  let data = value.data;
+  if (value.type !== undefined && isLegacyNodeType(value.type)) {
+    const legacy = fromLegacyType(value.type, data);
+    ({ kind, template, sections, data } = legacy);
+  }
+  if (value.kind !== undefined) kind = value.kind;
+  if (value.template !== undefined) {
+    template = value.template;
+    // A template with no explicit sections brings its own.
+    if (value.type === undefined) sections = null;
+  }
+  return { kind, template, sections: { ...(sections ?? templateSections(template)), ...value.sections }, data };
+}
+
+/** The shape after an update. Fields the patch leaves out keep their current value. data is set only when the patch has data. */
+function updatedNodeShape(node: NodeShape, patch: ShapeInput & { data?: Record<string, unknown> }): NodeShape & { data?: Record<string, unknown> } {
+  let { kind, template } = node;
+  let sections = { ...node.sections };
+  let data = patch.data;
+  if (patch.type !== undefined && isLegacyNodeType(patch.type)) {
+    const legacy = fromLegacyType(patch.type, data ?? {});
+    ({ kind, template, sections } = legacy);
+    if (data !== undefined) data = legacy.data;
+  }
+  if (patch.kind !== undefined) kind = patch.kind;
+  if (patch.template !== undefined) template = patch.template;
+  return { kind, template, sections: { ...sections, ...patch.sections }, data };
+}
+
+function childFlowRow(flowId: string, ownerId: string, data: Record<string, unknown>, ts: string): Row {
+  return {
+    id: flowId,
+    parent_node_id: ownerId,
+    name: typeof data.title === 'string' && data.title.trim() !== '' ? data.title : 'Subflow',
+    description: typeof data.body === 'string' ? data.body : '',
+    viewport: null,
+    is_root: 0,
+    created_at: ts,
+    updated_at: ts,
+  };
+}
+
+function nodeRow(id: string, value: { flowId: string; x: number; y: number; width?: number | null; height?: number | null; parentId?: string | null }, shape: NodeShape, data: Record<string, unknown>, ts: string): Row {
   return {
     id,
     flow_id: value.flowId,
     parent_id: value.parentId ?? null,
-    type: value.type,
+    // The old "type" column is NOT NULL; it now mirrors the template.
+    type: shape.template,
+    kind: shape.kind,
+    template: shape.template,
+    sections: JSON.stringify(shape.sections),
     x: value.x,
     y: value.y,
     width: value.width ?? null,
@@ -698,16 +812,25 @@ function toFlow(row: Row): FlowRecord {
 }
 
 function toNode(row: Row): NodeRecord {
+  const data = parseJson<Record<string, unknown>>(row.data, {});
+  // A row without a kind is one an old app version wrote: read its old type.
+  const legacy = typeof row.kind === 'string' ? null : fromLegacyType(isLegacyNodeType(row.type) ? row.type : 'card', data);
+  const template = typeof row.template === 'string' && getNodeTemplate(row.template) ? row.template : (legacy?.template ?? DEFAULT_TEMPLATE);
+  const stored = parseJson<Record<string, unknown>>(row.sections, {});
+  const sections: NodeSections = legacy?.sections ?? { ...templateSections(template) };
+  for (const key of ['header', 'body', 'subflow'] as const) if (typeof stored[key] === 'boolean') sections[key] = stored[key];
   return {
     id: String(row.id),
     flowId: String(row.flow_id),
     parentId: (row.parent_id as string | null) ?? null,
-    type: String(row.type),
+    kind: typeof row.kind === 'string' && getNodeKind(row.kind) ? row.kind : (legacy?.kind ?? DEFAULT_KIND),
+    template,
+    sections,
     x: Number(row.x),
     y: Number(row.y),
     width: row.width === null ? null : Number(row.width),
     height: row.height === null ? null : Number(row.height),
-    data: parseJson<Record<string, unknown>>(row.data, {}),
+    data,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };

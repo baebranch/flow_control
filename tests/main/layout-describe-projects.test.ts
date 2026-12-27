@@ -45,6 +45,8 @@ describe('describe', () => {
     expect(text).toContain('Say #quot;hi#quot;');
     expect(text).toContain('subgraph n1_group');
     expect(text).toContain('[["Sub (subflow)"]]');
+    service.createNode({ flowId: root, kind: 'decision', data: { title: 'Ok?' } });
+    expect(toMermaid(service.getFlow(root))).toContain('{"Ok?"}');
     expect(text).toContain(`n1=${a.id}`);
     const outline = toOutline(service.getFlow(root));
     expect(outline).toContain('inside "Say "hi""');

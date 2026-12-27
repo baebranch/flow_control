@@ -84,6 +84,8 @@ export const ARG_SCHEMAS: Record<InvokeMethod, z.ZodType<unknown[]>> = {
   deleteEdges: z.tuple([z.array(id).min(1)]),
   applyLayout: z.tuple([id]),
   search: z.tuple([z.string().min(1).max(500)]),
+  getKindColors: none,
+  setKindColors: z.tuple([anyObject]),
   getHistoryState: none,
   undo: none,
   redo: none,
@@ -127,6 +129,8 @@ export function createIpcHandlers(deps: IpcDeps): Record<InvokeMethod, Handler> 
       applyLayout(svc(ctx), flowId, 'user');
     },
     search: (ctx, query) => svc(ctx).search(query),
+    getKindColors: (ctx) => svc(ctx).getKindColors(),
+    setKindColors: (ctx, colors) => svc(ctx).setKindColors(colors),
     getHistoryState: (ctx) => svc(ctx).getHistoryState(),
     undo: (ctx) => svc(ctx).undo('user') !== null,
     redo: (ctx) => svc(ctx).redo('user') !== null,

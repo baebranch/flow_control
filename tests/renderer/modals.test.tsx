@@ -45,15 +45,17 @@ describe('NewNodeModal', () => {
     render(wrap(<NewNodeModal show parentId={null} onClose={onClose} />));
 
     expect(fieldByLabel('title')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'default' } });
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'decision' } });
+    fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'compact' } });
+    // The compact template starts without a header.
     expect(screen.queryByLabelText('title')).toBeNull();
-    // The label is a Markdown field, so its (lazily loaded) editor appears asynchronously.
-    fireEvent.change(await screen.findByLabelText('label'), { target: { value: 'Hello "world"' } });
+    // The body is a Markdown field, so its (lazily loaded) editor appears asynchronously.
+    fireEvent.change(await screen.findByLabelText('body'), { target: { value: 'Hello "world"' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const [node] = service.getFlow(service.getRootFlow().id).nodes;
-    expect(node).toMatchObject({ type: 'default', data: { label: 'Hello "world"' }, parentId: null });
+    expect(node).toMatchObject({ kind: 'decision', template: 'compact', sections: { header: false, body: true, subflow: false }, data: { body: 'Hello "world"' }, parentId: null });
     await waitFor(() => expect(store.getState().nodes).toHaveLength(1));
   });
 
@@ -74,7 +76,7 @@ describe('NewNodeModal', () => {
   it('creates a subflow with its child flow', async () => {
     const { wrap, service } = await setup();
     render(wrap(<NewNodeModal show parentId={null} onClose={() => undefined} />));
-    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'subflow' } });
+    fireEvent.click(screen.getByLabelText('Subflow'));
     fireEvent.change(fieldByLabel('title'), { target: { value: 'Billing' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(service.listFlows().map((f) => f.name)).toContain('Billing'));
@@ -100,28 +102,44 @@ describe('EditNodeModal', () => {
     expect(service.getNode(node.id).data).toMatchObject({ title: 'New', body: 'B' });
   });
 
-  it('changes the node type', async () => {
+  it('changes the kind and template', async () => {
     const { wrap, service, node } = await withNode('card', { title: 'T' });
     render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
-    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'source' } });
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'stop' } });
+    fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'compact' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
-    await waitFor(() => expect(service.getNode(node.id).type).toBe('source'));
+    await waitFor(() => expect(service.getNode(node.id)).toMatchObject({ kind: 'stop', template: 'compact' }));
+    // Changing the template leaves the sections alone.
+    expect(service.getNode(node.id).sections).toEqual({ header: true, body: true, subflow: false });
   });
 
-  it('locks the type for subflows and never shows flowId', async () => {
+  it('hides a section without losing its content', async () => {
+    const { wrap, service, node } = await withNode('card', { title: 'T', body: 'keep me' });
+    render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
+    fireEvent.click(screen.getByLabelText('Body'));
+    expect(screen.queryByLabelText('body')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(service.getNode(node.id).sections.body).toBe(false));
+    expect(service.getNode(node.id).data.body).toBe('keep me');
+  });
+
+  it('adds a subflow to an existing node, and warns before removing it', async () => {
+    const { wrap, service, node } = await withNode('card', { title: 'T' });
+    const first = render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
+    fireEvent.click(screen.getByLabelText('Subflow'));
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(typeof service.getNode(node.id).data.flowId).toBe('string'));
+    first.unmount();
+
+    render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
+    expect(screen.queryByTestId('subflow-removal-warning')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Subflow'));
+    expect(screen.getByTestId('subflow-removal-warning')).toBeTruthy();
+  });
+
+  it('never shows flowId', async () => {
     const { wrap, node } = await withNode('subflow', { title: 'S' });
     render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
-    expect((screen.getByLabelText('Node type') as HTMLSelectElement).disabled).toBe(true);
     expect(screen.queryByLabelText('flowId')).toBeNull();
-  });
-
-  it('shows service errors in the store', async () => {
-    const { wrap, service, node, store } = await withNode('card', { title: 'T' });
-    const other = service.createNode({ flowId: service.getRootFlow().id, type: 'card' });
-    service.createEdge({ flowId: service.getRootFlow().id, source: other.id, target: node.id });
-    render(wrap(<EditNodeModal nodeId={node.id} onClose={() => undefined} />));
-    fireEvent.change(screen.getByLabelText('Node type'), { target: { value: 'source' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
-    await waitFor(() => expect(store.getState().error).toMatch(/no target handles/));
   });
 });

@@ -84,8 +84,8 @@ describe('validation', () => {
     const inner = service.createNode({ flowId: String(sub.data.flowId), type: 'card' });
     expect(() => service.createEdge({ flowId: root, source: a.id, target: inner.id })).toThrow(/not in flow/);
     expect(() => service.createEdge({ flowId: root, source: a.id, target: sub.id, targetHandle: 'zz' })).toThrow(/no target handle/);
-    const src = service.createNode({ flowId: root, type: 'source' });
-    expect(() => service.createEdge({ flowId: root, source: a.id, target: src.id })).toThrow(/no target handles/);
+    // The old handle ids are gone: there is one handle per side.
+    expect(() => service.createEdge({ flowId: root, source: a.id, target: sub.id, targetHandle: 'a' })).toThrow(/no target handle/);
   });
 
   it('picks default handles when none are given', () => {
@@ -95,7 +95,19 @@ describe('validation', () => {
     const b = service.createNode({ flowId: root, type: 'card' });
     const edge = service.createEdge({ flowId: root, source: a.id, target: b.id });
     expect(edge.sourceHandle).toBe('b');
-    expect(edge.targetHandle).toBe('a');
+    expect(edge.targetHandle).toBe('t');
+  });
+
+  it('lets any handle start or end an edge, whatever the kind', () => {
+    const { service } = newProject();
+    const root = service.getRootFlow().id;
+    const start = service.createNode({ flowId: root, kind: 'start' });
+    const sub = service.createNode({ flowId: root, sections: { subflow: true }, data: { title: 'S' } });
+    // Top of a subflow to top of a start node, the connection that used to fail.
+    const edge = service.createEdge({ flowId: root, source: sub.id, target: start.id, sourceHandle: 't', targetHandle: 't' });
+    expect(edge).toMatchObject({ source: sub.id, target: start.id, sourceHandle: 't', targetHandle: 't' });
+    // And the other way round.
+    expect(service.createEdge({ flowId: root, source: start.id, target: sub.id, sourceHandle: 'l', targetHandle: 'r' })).toMatchObject({ source: start.id, target: sub.id });
   });
 
   it('prevents parent cycles and cross-flow parents', () => {
@@ -141,11 +153,35 @@ describe('subflows', () => {
     expect(service.getFlowPath(String(l2.data.flowId)).map((f) => f.name)).toEqual(['Root', 'L1', 'L2']);
   });
 
-  it('refuses to change a node to or from subflow', () => {
+  it('adds a subflow to an existing node and removes it again with everything inside', () => {
     const { service } = newProject();
     const root = service.getRootFlow().id;
-    const card = service.createNode({ flowId: root, type: 'card' });
-    expect(() => service.updateNode({ id: card.id, type: 'subflow' })).toThrow(/subflow/);
+    const card = service.createNode({ flowId: root, data: { title: 'Plain' } });
+    expect(card.data.flowId).toBeUndefined();
+
+    const withFlow = service.updateNode({ id: card.id, sections: { subflow: true } });
+    const childId = String(withFlow.data.flowId);
+    expect(service.getFlowRecord(childId)).toMatchObject({ name: 'Plain', parentNodeId: card.id });
+
+    const inner = service.createNode({ flowId: childId, data: { title: 'Inner' } });
+    const nested = service.createNode({ flowId: childId, sections: { subflow: true }, data: { title: 'Deeper' } });
+    const deeperFlow = String(nested.data.flowId);
+    service.createNode({ flowId: deeperFlow, data: { title: 'Deepest' } });
+    service.createEdge({ flowId: childId, source: inner.id, target: nested.id });
+
+    const without = service.updateNode({ id: card.id, sections: { subflow: false } });
+    expect(without.data.flowId).toBeUndefined();
+    expect(without.data.title).toBe('Plain');
+    expect(() => service.getFlowRecord(childId)).toThrow(/not found/);
+    expect(() => service.getFlowRecord(deeperFlow)).toThrow(/not found/);
+    expect(() => service.getNode(inner.id)).toThrow(/not found/);
+
+    // One undo brings the child flow and its contents back.
+    service.undo();
+    expect(service.getNode(card.id).data.flowId).toBe(childId);
+    expect(service.getFlow(childId).nodes.map((n) => n.id).sort()).toEqual([inner.id, nested.id].sort());
+    expect(service.getFlow(childId).edges).toHaveLength(1);
+    expect(service.getFlow(deeperFlow).nodes).toHaveLength(1);
   });
 });
 
@@ -301,17 +337,71 @@ describe('change events', () => {
   });
 });
 
-describe('edges and type changes', () => {
-  it('updates labels and types and remaps handles on node type change', () => {
+describe('node kinds, templates and sections', () => {
+  it('defaults to a process card and lets a template bring its sections', () => {
+    const { service } = newProject();
+    const root = service.getRootFlow().id;
+    expect(service.createNode({ flowId: root })).toMatchObject({ kind: 'process', template: 'card', sections: { header: true, body: true, subflow: false } });
+    expect(service.createNode({ flowId: root, kind: 'decision', template: 'compact' })).toMatchObject({
+      kind: 'decision',
+      template: 'compact',
+      sections: { header: false, body: true, subflow: false },
+    });
+    // Explicit sections win over the template.
+    expect(service.createNode({ flowId: root, template: 'compact', sections: { header: true } }).sections).toEqual({ header: true, body: true, subflow: false });
+  });
+
+  it('maps the old node types to a kind, template and sections', () => {
+    const { service } = newProject();
+    const root = service.getRootFlow().id;
+    const make = (type: 'input' | 'output' | 'source' | 'card' | 'default' | 'subflow', data: Record<string, unknown> = {}) => service.createNode({ flowId: root, type, data });
+    expect(make('card', { title: 'T' })).toMatchObject({ kind: 'process', template: 'card' });
+    expect(make('default', { label: 'L' })).toMatchObject({ kind: 'process', template: 'compact', sections: { header: false, body: true }, data: { body: 'L' } });
+    expect(make('input')).toMatchObject({ kind: 'input', template: 'compact' });
+    expect(make('output')).toMatchObject({ kind: 'output', template: 'compact' });
+    expect(make('source')).toMatchObject({ kind: 'start', template: 'card' });
+    expect(make('subflow', { title: 'S' })).toMatchObject({ kind: 'process', template: 'card', sections: { subflow: true } });
+  });
+
+  it('changes kind, template and sections on update, and keeps hidden content', () => {
+    const { service } = newProject();
+    const root = service.getRootFlow().id;
+    const node = service.createNode({ flowId: root, data: { title: 'T', body: 'B' } });
+    const updated = service.updateNode({ id: node.id, kind: 'stop', template: 'compact', sections: { header: false } });
+    expect(updated).toMatchObject({ kind: 'stop', template: 'compact', sections: { header: false, body: true, subflow: false }, data: { title: 'T', body: 'B' } });
+    service.undo();
+    expect(service.getNode(node.id)).toMatchObject({ kind: 'process', template: 'card', sections: { header: true } });
+  });
+
+  it('rejects unknown kinds and templates', () => {
+    const { service } = newProject();
+    const root = service.getRootFlow().id;
+    expect(() => service.createNode({ flowId: root, kind: 'nope' })).toThrow(/Invalid input/);
+    expect(() => service.createNode({ flowId: root, template: 'nope' })).toThrow(/Invalid input/);
+  });
+
+  it('stores kind colour overrides in the project file', () => {
+    const { service } = newProject();
+    expect(service.getKindColors().decision).toBe('#fd7e14');
+    expect(service.setKindColors({ decision: '#112233' }).decision).toBe('#112233');
+    expect(service.getKindColors().start).toBe('#198754');
+    // Setting a kind back to its default drops the override.
+    expect(service.setKindColors({ decision: '#FD7E14' }).decision).toBe('#fd7e14');
+    expect(() => service.setKindColors({ decision: 'red' })).toThrow(/Invalid input/);
+    expect(() => service.setKindColors({ nope: '#112233' })).toThrow(/Invalid input/);
+  });
+});
+
+describe('edges', () => {
+  it('updates labels and types without touching handles', () => {
     const { service } = newProject();
     const root = service.getRootFlow().id;
     const a = service.createNode({ flowId: root, type: 'card' });
     const b = service.createNode({ flowId: root, type: 'card' });
-    const edge = service.createEdge({ flowId: root, source: a.id, target: b.id, targetHandle: 'h' });
-    expect(service.updateEdge({ id: edge.id, label: 'calls', type: 'step' })).toMatchObject({ label: 'calls', type: 'step', targetHandle: 'h' });
-    service.updateNode({ id: b.id, type: 'output' });
-    expect(service.getEdge(edge.id).targetHandle).toBe('a');
-    expect(() => service.updateNode({ id: b.id, type: 'source' })).toThrow(/no target handles/);
+    const edge = service.createEdge({ flowId: root, source: a.id, target: b.id, targetHandle: 'r' });
+    expect(service.updateEdge({ id: edge.id, label: 'calls', type: 'step' })).toMatchObject({ label: 'calls', type: 'step', targetHandle: 'r' });
+    service.updateNode({ id: b.id, kind: 'stop', template: 'compact' });
+    expect(service.getEdge(edge.id).targetHandle).toBe('r');
   });
 
   it('deleteEdges removes only edges', () => {
@@ -335,7 +425,7 @@ describe('search', () => {
     service.createNode({ flowId: root, type: 'default', data: { label: 'unrelated' } });
     const hits = service.search('gateway');
     expect(hits).toHaveLength(1);
-    expect(hits[0]).toMatchObject({ flowName: 'Sub', text: 'Payment Gateway', type: 'card' });
+    expect(hits[0]).toMatchObject({ flowName: 'Sub', text: 'Payment Gateway', kind: 'process' });
     expect(service.search('100%')).toHaveLength(1);
     // Unescaped, "1%e" would act as a wildcard and match "100% uptime".
     expect(service.search('1%e')).toHaveLength(0);

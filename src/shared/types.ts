@@ -1,7 +1,7 @@
 // Types shared by the main process, preload and renderer.
-import type { EdgeDirection } from './registry';
+import type { EdgeDirection, KindColors, NodeSections } from './registry';
 
-export type { EdgeDirection };
+export type { EdgeDirection, KindColors, NodeSections };
 
 export type Actor = 'user' | 'ai' | 'connector';
 
@@ -42,7 +42,12 @@ export interface NodeRecord {
   flowId: string;
   /** Parent node for nested (sub) nodes inside the same flow. */
   parentId: string | null;
-  type: string;
+  /** What the node is: process, decision, input, output, resource, start or stop. */
+  kind: string;
+  /** Layout and styling preset: card or compact. */
+  template: string;
+  /** Which parts the node shows. */
+  sections: NodeSections;
   x: number;
   y: number;
   width: number | null;
@@ -95,7 +100,7 @@ export interface SearchHit {
   nodeId: string;
   flowId: string;
   flowName: string;
-  type: string;
+  kind: string;
   text: string;
 }
 

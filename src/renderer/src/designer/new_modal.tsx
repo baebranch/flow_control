@@ -3,7 +3,8 @@ import Form from 'react-bootstrap/Form';
 import Modal from 'react-bootstrap/Modal';
 import Button from 'react-bootstrap/Button';
 import { useReactFlow } from '@xyflow/react';
-import { NODE_TYPES, getNodeType, type FieldKind } from '../../../shared/registry';
+import { DEFAULT_KIND, DEFAULT_TEMPLATE, fieldsForSections, templateSections, type FieldKind, type NodeSections } from '../../../shared/registry';
+import { NodeShapeFields } from './node_shape_fields';
 import { useDesigner, useFlowApi } from './store';
 import { errorMessage } from '../api';
 // The WYSIWYG editor is large (MDXEditor + CodeMirror), so it loads the first time a node modal opens.
@@ -43,7 +44,9 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
   const parent = useDesigner((s) => (parentId ? s.nodes.find((n) => n.id === parentId) ?? null : null));
   const setError = useDesigner((s) => s.setError);
   const { screenToFlowPosition } = useReactFlow();
-  const [type, setType] = useState('card');
+  const [kind, setKind] = useState(DEFAULT_KIND);
+  const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
+  const [sections, setSections] = useState<NodeSections>(templateSections(DEFAULT_TEMPLATE));
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -51,7 +54,7 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
     if (show) setValues({});
   }, [show]);
 
-  const def = getNodeType(type) ?? NODE_TYPES[0];
+  const fields = fieldsForSections(sections);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -61,9 +64,9 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
     setBusy(true);
     try {
       const data: Record<string, unknown> = {};
-      for (const [field, kind] of Object.entries(def.fields)) {
+      for (const [field, fieldKind] of Object.entries(fields)) {
         const raw = values[field] ?? '';
-        data[field] = kind === 'number' && raw !== '' ? Number(raw) : raw;
+        data[field] = fieldKind === 'number' && raw !== '' ? Number(raw) : raw;
       }
       let position: { x: number; y: number };
       if (parent) {
@@ -72,7 +75,7 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
         const center = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
         position = { x: Math.round(center.x - 90), y: Math.round(center.y - 40) };
       }
-      await api.createNode({ flowId: flow.id, type: def.slug, data, x: position.x, y: position.y, parentId: parent?.id ?? null });
+      await api.createNode({ flowId: flow.id, kind, template, sections, data, x: position.x, y: position.y, parentId: parent?.id ?? null });
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -88,19 +91,21 @@ export default function NewNodeModal({ show, onClose, parentId }: { show: boolea
           <Modal.Title>{parent ? 'Create nested node' : 'Create node'}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          {parent && <p className="text-muted small">Inside: {String(parent.data.title ?? parent.data.label ?? parent.id)}</p>}
-          <Form.Group className="mb-3" controlId="NewNode.type">
-            <Form.Label>Node type</Form.Label>
-            <Form.Select value={type} onChange={(e) => setType(e.target.value)}>
-              {NODE_TYPES.map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.name}
-                </option>
-              ))}
-            </Form.Select>
-            <Form.Text muted>{def.description}</Form.Text>
-          </Form.Group>
-          <NodeFields fields={def.fields} values={values} onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))} idPrefix="NewNode" />
+          {parent && <p className="text-muted small">Inside: {String(parent.data.fields.title ?? parent.id)}</p>}
+          <NodeShapeFields
+            idPrefix="NewNode"
+            kind={kind}
+            template={template}
+            sections={sections}
+            onKind={setKind}
+            // A template brings its own sections; they can be changed afterwards.
+            onTemplate={(t) => {
+              setTemplate(t);
+              setSections(templateSections(t));
+            }}
+            onSection={(name, on) => setSections((prev) => ({ ...prev, [name]: on, ...(name === 'subflow' && on ? { header: true } : {}) }))}
+          />
+          <NodeFields fields={fields} values={values} onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))} idPrefix="NewNode" />
         </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={onClose}>

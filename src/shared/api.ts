@@ -5,6 +5,7 @@ import type {
   CreateEdgeInput,
   CreateNodeInput,
   CreateProjectInput,
+  KindColorsInput,
   MoveNodesInput,
   UpdateEdgeInput,
   UpdateFlowInput,
@@ -19,6 +20,7 @@ import type {
   FlowContents,
   FlowRecord,
   HistoryState,
+  KindColors,
   McpStatus,
   NodeRecord,
   ProjectMeta,
@@ -67,6 +69,10 @@ export interface FlowApi {
   deleteEdges(ids: string[]): Promise<string[]>;
   applyLayout(flowId: string): Promise<void>;
   search(query: string): Promise<SearchHit[]>;
+  /** Highlight colour per node kind for this project (defaults filled in). */
+  getKindColors(): Promise<KindColors>;
+  /** Saves colour overrides in the project file. Returns the full, merged set. */
+  setKindColors(colors: KindColorsInput): Promise<KindColors>;
   getHistoryState(): Promise<HistoryState>;
   undo(): Promise<boolean>;
   redo(): Promise<boolean>;
@@ -113,6 +119,8 @@ export const INVOKE_METHODS = [
   'deleteEdges',
   'applyLayout',
   'search',
+  'getKindColors',
+  'setKindColors',
   'getHistoryState',
   'undo',
   'redo',

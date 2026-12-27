@@ -4,6 +4,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { Database } from './db/database';
+import { SCHEMA_VERSION } from './db/migrations';
 import { FlowError, FlowService } from './service/flow-service';
 import { projectFileName, PROJECT_EXTENSION } from './paths';
 import { createProjectSchema, type CreateProjectInput } from '../shared/schemas';
@@ -25,6 +26,14 @@ function canonical(filePath: string): string {
     // file may not exist yet
   }
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/** Before an older project is upgraded, keeps a copy of it next to the file (name.flow.v2.bak). Never overwrites a copy. */
+function backupBeforeMigration(db: Database, filePath: string): void {
+  const version = Number(db.pragma('user_version'));
+  if (version < 1 || version >= SCHEMA_VERSION) return;
+  const backup = `${filePath}.v${version}.bak`;
+  if (!fs.existsSync(backup)) db.copyTo(backup);
 }
 
 export class ProjectManager {
@@ -71,6 +80,7 @@ export class ProjectManager {
     if (!fs.existsSync(resolved)) throw new FlowError(`File not found: ${resolved}`);
     const db = new Database(resolved);
     try {
+      backupBeforeMigration(db, resolved);
       return this.register(resolved, db, new FlowService(db));
     } catch (err) {
       db.close();

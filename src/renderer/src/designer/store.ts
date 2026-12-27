@@ -1,13 +1,13 @@
 // One store per project window. Holds the flow chain (breadcrumb), the current
 // flow's nodes/edges and history state. Actions read fresh state, so event
 // handlers never close over stale values.
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type CSSProperties } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
 import type { NodeChangeset, EdgeChangeset } from '@xyflow/react';
 import type { FlowApi } from '../../../shared/api';
-import type { ChangeEvent, EdgeDirection, FlowRecord, HistoryState, ProjectInfo, Viewport } from '../../../shared/types';
-import { DEFAULT_EDGE_DIRECTION } from '../../../shared/registry';
-import { toFlowEdge, toFlowNode, type FlowEdge, type FlowNode } from './convert';
+import type { ChangeEvent, EdgeDirection, FlowRecord, HistoryState, KindColors, ProjectInfo, Viewport } from '../../../shared/types';
+import { DEFAULT_EDGE_DIRECTION, defaultKindColors } from '../../../shared/registry';
+import { kindColor, toFlowEdge, toFlowNode, type FlowEdge, type FlowNode } from './convert';
 import { errorMessage } from '../api';
 
 export const HIGHLIGHT_MS = 2500;
@@ -24,6 +24,8 @@ export interface DesignerState {
   highlighted: string[];
   newEdgeType: string;
   newEdgeDirection: EdgeDirection;
+  /** Highlight colour per node kind, from the project file. */
+  kindColors: KindColors;
   loading: boolean;
   error: string | null;
   /** Incremented whenever a different flow is loaded, so the canvas can restore its viewport. */
@@ -43,6 +45,8 @@ export interface DesignerActions {
   persistResize(nodeId: string, params: { x: number; y: number; width: number; height: number }): Promise<void>;
   persistViewport(viewport: Viewport): void;
   deleteElements(nodeIds: string[], edgeIds: string[]): Promise<void>;
+  /** Saves colour overrides in the project file and restyles the canvas. */
+  setKindColors(colors: Record<string, string>): Promise<void>;
   setNewEdgeType(type: string): void;
   setNewEdgeDirection(direction: EdgeDirection): void;
   setError(message: string | null): void;
@@ -84,7 +88,7 @@ export function createDesignerStore(api: FlowApi, options: { viewportDebounceMs?
       const highlighted = new Set(state.highlighted);
       set({
         path,
-        nodes: contents.nodes.map((n) => toFlowNode(n, prevNodes.get(n.id), highlighted.has(n.id))),
+        nodes: contents.nodes.map((n) => toFlowNode(n, prevNodes.get(n.id), highlighted.has(n.id), state.kindColors)),
         edges: contents.edges.map((e) => toFlowEdge(e, prevEdges.get(e.id))),
         history,
         loading: false,
@@ -102,6 +106,7 @@ export function createDesignerStore(api: FlowApi, options: { viewportDebounceMs?
       highlighted: [],
       newEdgeType: 'default',
       newEdgeDirection: DEFAULT_EDGE_DIRECTION,
+      kindColors: defaultKindColors(),
       loading: true,
       error: null,
       flowVersion: 0,
@@ -110,6 +115,11 @@ export function createDesignerStore(api: FlowApi, options: { viewportDebounceMs?
 
       async init(project, lastFlowId) {
         set({ project, loading: true });
+        try {
+          set({ kindColors: await api.getKindColors() });
+        } catch {
+          // Keep the default colours; the canvas still works.
+        }
         if (lastFlowId) {
           try {
             await load(lastFlowId, false);
@@ -217,6 +227,15 @@ export function createDesignerStore(api: FlowApi, options: { viewportDebounceMs?
           edgeIds = edgeIds.filter((id) => !gone.has(id));
         }
         if (edgeIds.length > 0) await attempt(() => api.deleteEdges(edgeIds));
+      },
+
+      async setKindColors(colors) {
+        const saved = await attempt(() => api.setKindColors(colors));
+        if (!saved) return;
+        set({
+          kindColors: saved,
+          nodes: get().nodes.map((n) => ({ ...n, style: { ...n.style, '--kind-color': kindColor(saved, n.data.kind) } as CSSProperties })),
+        });
       },
 
       setNewEdgeType(type) {

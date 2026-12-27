@@ -2,25 +2,31 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Form from 'react-bootstrap/Form';
 import Modal from 'react-bootstrap/Modal';
 import Button from 'react-bootstrap/Button';
-import { NODE_TYPES, getNodeType, type FieldKind } from '../../../shared/registry';
+import Alert from 'react-bootstrap/Alert';
+import { DEFAULT_KIND, DEFAULT_TEMPLATE, fieldsForSections, templateSections, type FieldKind, type NodeSections } from '../../../shared/registry';
 import { NodeFields } from './new_modal';
+import { NodeShapeFields } from './node_shape_fields';
 import { useDesigner, useFlowApi } from './store';
 import { errorMessage } from '../api';
 
-/** Edits a node's fields and (except for subflows) its type. */
+/** Edits a node's kind, template, sections and the fields those sections show. */
 export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | null; onClose: () => void }) {
   const api = useFlowApi();
   const node = useDesigner((s) => (nodeId ? s.nodes.find((n) => n.id === nodeId) ?? null : null));
   const setError = useDesigner((s) => s.setError);
-  const [type, setType] = useState('card');
+  const [kind, setKind] = useState(DEFAULT_KIND);
+  const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
+  const [sections, setSections] = useState<NodeSections>(templateSections(DEFAULT_TEMPLATE));
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!node) return;
-    setType(node.type ?? 'default');
+    setKind(node.data.kind);
+    setTemplate(node.data.template);
+    setSections(node.data.sections);
     const next: Record<string, string> = {};
-    for (const [key, value] of Object.entries(node.data)) {
+    for (const [key, value] of Object.entries(node.data.fields)) {
       if (key !== 'flowId' && (typeof value === 'string' || typeof value === 'number')) next[key] = String(value);
     }
     setValues(next);
@@ -29,12 +35,10 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
   }, [nodeId]);
 
   if (!node) return null;
-  const isSubflow = node.type === 'subflow';
-  const def = getNodeType(type) ?? NODE_TYPES[0];
-  // The type's fields, plus any other text fields already on the node.
-  const fields: Record<string, FieldKind> = { ...def.fields };
-  for (const key of Object.keys(values)) if (!(key in fields)) fields[key] = 'text';
-
+  const removingSubflow = node.data.sections.subflow && !sections.subflow;
+  // The fields of the visible sections, plus any other text fields already on the node.
+  const fields: Record<string, FieldKind> = fieldsForSections(sections);
+  for (const key of Object.keys(values)) if (!(key in fields) && key !== 'title' && key !== 'body') fields[key] = 'text';
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     // Forms inside the body editor's popups (e.g. the link dialog) bubble here through the portal; they are not ours.
@@ -43,11 +47,12 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
     setBusy(true);
     try {
       const data: Record<string, unknown> = {};
-      for (const [field, kind] of Object.entries(fields)) {
+      for (const [field, fieldKind] of Object.entries(fields)) {
         const raw = values[field] ?? '';
-        data[field] = kind === 'number' && raw !== '' ? Number(raw) : raw;
+        data[field] = fieldKind === 'number' && raw !== '' ? Number(raw) : raw;
       }
-      await api.updateNode({ id: node.id, data, ...(type !== node.type ? { type } : {}) });
+      // Hidden sections are not sent, so their content stays on the node.
+      await api.updateNode({ id: node.id, kind, template, sections, data });
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -63,17 +68,22 @@ export default function EditNodeModal({ nodeId, onClose }: { nodeId: string | nu
           <Modal.Title>Edit node</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <Form.Group className="mb-3" controlId="EditNode.type">
-            <Form.Label>Node type</Form.Label>
-            <Form.Select value={type} disabled={isSubflow} onChange={(e) => setType(e.target.value)}>
-              {NODE_TYPES.filter((t) => isSubflow || t.slug !== 'subflow').map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.name}
-                </option>
-              ))}
-            </Form.Select>
-            {isSubflow && <Form.Text muted>The subflow title is also the child flow&apos;s name.</Form.Text>}
-          </Form.Group>
+          <NodeShapeFields
+            idPrefix="EditNode"
+            kind={kind}
+            template={template}
+            sections={sections}
+            onKind={setKind}
+            // Changing the template only changes the styling; the sections stay as they are.
+            onTemplate={setTemplate}
+            onSection={(name, on) => setSections((prev) => ({ ...prev, [name]: on, ...(name === 'subflow' && on ? { header: true } : {}) }))}
+          />
+          {sections.subflow && <Form.Text muted className="d-block mb-3">The title is also the child flow&apos;s name.</Form.Text>}
+          {removingSubflow && (
+            <Alert variant="warning" data-testid="subflow-removal-warning">
+              Turning off the subflow deletes its child flow and everything in it. You can undo this afterwards.
+            </Alert>
+          )}
           <NodeFields fields={fields} values={values} onChange={(k, v) => setValues((prev) => ({ ...prev, [k]: v }))} idPrefix="EditNode" />
         </Modal.Body>
         <Modal.Footer>

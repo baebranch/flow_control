@@ -1,7 +1,11 @@
 // Schema migrations keyed by PRAGMA user_version. Append new entries; never edit old ones.
 import type { Database } from './database';
+import { DEFAULT_SOURCE_HANDLE, DEFAULT_TARGET_HANDLE, fromLegacyType, isLegacyNodeType, legacyHandleSide } from '../../shared/registry';
 
-export const MIGRATIONS: readonly string[] = [
+/** SQL text, or a function for steps that need to rewrite data. */
+export type Migration = string | ((db: Database) => void);
+
+export const MIGRATIONS: readonly Migration[] = [
   // 1: initial schema
   `
   CREATE TABLE meta (
@@ -69,19 +73,68 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE edges ADD COLUMN direction TEXT NULL;
   `,
+  // 3: node kinds, templates and sections replace node types. Also one handle per side (t, r, b, l).
+  // The new columns are nullable for the same reason as above. nodes.type stays (it is NOT NULL) and now holds the template.
+  (db) => {
+    db.exec(`
+      ALTER TABLE nodes ADD COLUMN kind TEXT NULL;
+      ALTER TABLE nodes ADD COLUMN template TEXT NULL;
+      ALTER TABLE nodes ADD COLUMN sections TEXT NULL;
+    `);
+    migrateNodeShapes(db);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
+/** Rewrites every node from its old type to a kind, template and sections, and every edge handle to a side. */
+function migrateNodeShapes(db: Database): void {
+  const nodes = db.all<{ id: string; type: string; data: string }>('SELECT id, type, data FROM nodes');
+  const typeById = new Map<string, string>();
+  for (const node of nodes) {
+    const legacy = isLegacyNodeType(node.type) ? node.type : 'card';
+    typeById.set(node.id, legacy);
+    let data: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(node.data);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+    } catch {
+      // keep empty data for an unreadable row
+    }
+    const shape = fromLegacyType(legacy, data);
+    db.run(
+      'UPDATE nodes SET type = ?, kind = ?, template = ?, sections = ?, data = ? WHERE id = ?',
+      shape.template,
+      shape.kind,
+      shape.template,
+      JSON.stringify(shape.sections),
+      JSON.stringify(shape.data),
+      node.id,
+    );
+  }
+  const edges = db.all<{ id: string; source: string; target: string; source_handle: string | null; target_handle: string | null }>(
+    'SELECT id, source, target, source_handle, target_handle FROM edges',
+  );
+  for (const edge of edges) {
+    const from = legacyHandleSide(typeById.get(edge.source) ?? 'card', edge.source_handle, 'source') ?? DEFAULT_SOURCE_HANDLE;
+    const to = legacyHandleSide(typeById.get(edge.target) ?? 'card', edge.target_handle, 'target') ?? DEFAULT_TARGET_HANDLE;
+    db.run('UPDATE edges SET source_handle = ?, target_handle = ? WHERE id = ?', from, to, edge.id);
+  }
+  // Undo entries hold rows in the old shape, so they cannot be replayed.
+  db.exec('DELETE FROM activity');
+}
+
 /** Applies pending migrations. Returns the version before and after. */
-export function migrate(db: Database, migrations: readonly string[] = MIGRATIONS): { from: number; to: number } {
+export function migrate(db: Database, migrations: readonly Migration[] = MIGRATIONS): { from: number; to: number } {
   const from = Number(db.pragma('user_version'));
   if (from > migrations.length) {
     throw new Error(`Project file schema version ${from} is newer than this app supports (${migrations.length}). Update Flow Control.`);
   }
   for (let v = from; v < migrations.length; v++) {
     db.transaction(() => {
-      db.exec(migrations[v]);
+      const step = migrations[v];
+      if (typeof step === 'string') db.exec(step);
+      else step(db);
       db.exec(`PRAGMA user_version = ${v + 1}`);
     });
   }

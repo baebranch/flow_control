@@ -149,12 +149,26 @@ export async function createProject(app: ElectronApplication, name: string): Pro
   return projectWindow(app, name);
 }
 
+/** The create dialog choices behind the old node type names, so tests can say "a subflow" or "an input". */
+const SHAPES: Record<string, { kind?: string; template?: string; subflow?: boolean }> = {
+  card: {},
+  default: { template: 'Compact' },
+  input: { kind: 'Input', template: 'Compact' },
+  output: { kind: 'Output', template: 'Compact' },
+  source: { kind: 'Start' },
+  subflow: { subflow: true },
+};
+
 export async function addNode(page: Page, type: string, fields: Record<string, string>): Promise<void> {
   const before = await page.locator('.react-flow__node').count();
   await page.getByRole('button', { name: 'New Node' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Node type').selectOption(type);
-  for (const [field, value] of Object.entries(fields)) await dialog.getByLabel(field, { exact: true }).fill(value);
+  const shape = SHAPES[type] ?? {};
+  if (shape.kind) await dialog.getByLabel('Kind').selectOption({ label: shape.kind });
+  if (shape.template) await dialog.getByLabel('Template').selectOption({ label: shape.template });
+  if (shape.subflow) await dialog.getByLabel('Subflow').check();
+  // A compact node has only a body; the old tests called it "label".
+  for (const [field, value] of Object.entries(fields)) await dialog.getByLabel(field === 'label' ? 'body' : field, { exact: true }).fill(value);
   await dialog.getByRole('button', { name: 'Create', exact: true }).click(); // not the body editor's "Create link"
   await expect(dialog).toBeHidden();
   await expect(page.locator('.react-flow__node')).toHaveCount(before + 1);
@@ -187,8 +201,8 @@ export async function moveNodeBy(page: Page, text: string, dx: number, dy: numbe
 }
 
 export async function connect(page: Page, sourceText: string, targetText: string): Promise<void> {
-  const source = node(page, sourceText).locator('.react-flow__handle.source[data-handleid="b"]');
-  const target = node(page, targetText).locator('.react-flow__handle.target[data-handleid="a"]');
+  const source = node(page, sourceText).locator('.react-flow__handle[data-handleid="b"]');
+  const target = node(page, targetText).locator('.react-flow__handle[data-handleid="t"]');
   await drag(page, await center(source), await center(target));
 }
 

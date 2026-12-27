@@ -53,6 +53,8 @@ export function fakeApi() {
       applyLayout(service, id, 'user');
     }),
     search: wrap('search', (q: string) => service.search(q)),
+    getKindColors: wrap('getKindColors', () => service.getKindColors()),
+    setKindColors: wrap('setKindColors', (c) => service.setKindColors(c)),
     getHistoryState: wrap('getHistoryState', () => service.getHistoryState()),
     undo: wrap('undo', () => service.undo() !== null),
     redo: wrap('redo', () => service.redo() !== null),

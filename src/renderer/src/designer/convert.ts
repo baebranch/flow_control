@@ -1,17 +1,35 @@
 // Conversion between stored records and React Flow nodes/edges.
 import { MarkerType, type Edge, type EdgeMarker, type Node } from '@xyflow/react';
-import { isEdgeDirection, type EdgeDirection } from '../../../shared/registry';
+import type { CSSProperties } from 'react';
+import { defaultKindColors, isEdgeDirection, type EdgeDirection, type KindColors, type NodeSections } from '../../../shared/registry';
 import type { EdgeRecord, NodeRecord } from '../../../shared/types';
 
-export type FlowNode = Node<Record<string, unknown>>;
+export function kindColor(colors: KindColors, kind: string): string {
+  return colors[kind] ?? defaultKindColors()[kind] ?? '#6c757d';
+}
+
+/** What every canvas node carries: its kind, template and sections, and the stored fields (title, body, flowId). */
+export interface FlowNodeData extends Record<string, unknown> {
+  kind: string;
+  template: string;
+  sections: NodeSections;
+  fields: Record<string, unknown>;
+}
+
+/** All nodes render with one component. */
+export const FLOW_NODE_TYPE = 'flow';
+
+export type FlowNode = Node<FlowNodeData>;
 export type FlowEdge = Edge;
 
-export function toFlowNode(record: NodeRecord, previous?: FlowNode, highlighted = false): FlowNode {
+export function toFlowNode(record: NodeRecord, previous?: FlowNode, highlighted = false, colors: KindColors = defaultKindColors()): FlowNode {
   const node: FlowNode = {
     id: record.id,
-    type: record.type,
+    type: FLOW_NODE_TYPE,
     position: { x: record.x, y: record.y },
-    data: record.data,
+    data: { kind: record.kind, template: record.template, sections: record.sections, fields: record.data },
+    // The kind's colour: the node's border highlight and corner icon read it.
+    style: { '--kind-color': kindColor(colors, record.kind) } as CSSProperties,
     selected: previous?.selected ?? false,
     className: highlighted ? 'ai-highlight' : undefined,
   };

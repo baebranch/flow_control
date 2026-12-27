@@ -73,16 +73,15 @@ test('create, edit, move, connect, reconnect and delete; nested subflows; undo/r
   const projectFile = path.join(dataDir, 'projects', 'bravo.flow');
   const dbId = await node(page, 'DB').getAttribute('data-id');
   const apiId = await node(page, 'API').getAttribute('data-id');
-  // Cards have a source and a target handle at the same spot on each side, so the stored
-  // direction depends on which one catches the pointer. Check the two ends, not the direction.
+  // Every handle starts or ends an edge: the node the drag started on is the source.
   await expect
-    .poll(() => queryDb(projectFile, 'SELECT source, target FROM edges').map((e) => [e.source, e.target].sort()))
-    .toEqual([[apiId, dbId].sort()]);
+    .poll(() => queryDb(projectFile, 'SELECT source, target, source_handle, target_handle FROM edges'))
+    .toEqual([{ source: apiId, target: dbId, source_handle: 'b', target_handle: 't' }]);
 
   // Reconnect: drag the edge's target end onto the Default node.
   const defaultId = await node(page, 'Default node').getAttribute('data-id');
   const updater = page.locator('.react-flow__edgeupdater-target').first();
-  await drag(page, await center(updater), await center(node(page, 'Default node').locator('.react-flow__handle.target[data-handleid="a"]')));
+  await drag(page, await center(updater), await center(node(page, 'Default node').locator('.react-flow__handle[data-handleid="t"]')));
   await expect.poll(() => queryDb(projectFile, 'SELECT target FROM edges').map((e) => e.target)).toEqual([defaultId]);
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
 

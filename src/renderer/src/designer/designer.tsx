@@ -8,6 +8,7 @@ import {
   NodeToolbar,
   useReactFlow,
   ControlButton,
+  ConnectionMode,
   type Connection,
   type NodeTypes,
 } from "@xyflow/react";
@@ -20,24 +21,18 @@ import "./designer.css";
 import NewNodeModal from "./new_modal";
 import EditNodeModal from "./edit_modal";
 import { DetailsIcon } from "./icons";
-import Input from "../custom/input";
-import CardNode from "../custom/card";
-import Source from "../custom/source";
-import Output from "../custom/output";
-import Default from "../custom/default";
-import SubFlowNode from "../custom/subflow";
+import FlowNodeView from "../custom/flow_node";
+import { KindIcon } from "../custom/kind_icon";
 import SettingsModal from "../settings/settings_modal";
-import { EDGE_DIRECTIONS, EDGE_TYPES, getNodeType, isEdgeDirection, type EdgeDirection } from "../../../shared/registry";
+import { EDGE_DIRECTIONS, EDGE_TYPES, getNodeKind, getNodeTemplate, isEdgeDirection, type EdgeDirection } from "../../../shared/registry";
 import { useDesigner, useDesignerStore, useFlowApi } from "./store";
-import { edgeDirection, type FlowEdge, type FlowNode } from "./convert";
+import { edgeDirection, FLOW_NODE_TYPE, type FlowEdge, type FlowNode } from "./convert";
 
-/** Swapping the arrow is the fix when a drag connected the ends the wrong way round (card handles overlap). */
+/** Swaps which end of an edge the arrow points at. */
 const REVERSED: Record<EdgeDirection, EdgeDirection> = { none: 'none', forward: 'backward', backward: 'forward', both: 'both' };
 import { errorMessage } from "../api";
 
-const nodeTypes: NodeTypes = {
-  source: Source, card: CardNode, output: Output, input: Input, default: Default, subflow: SubFlowNode,
-};
+const nodeTypes: NodeTypes = { [FLOW_NODE_TYPE]: FlowNodeView };
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -111,7 +106,6 @@ export default function Designer() {
   const newEdgeDirection = useDesigner((s) => s.newEdgeDirection);
   const { deleteElements, setViewport, fitView } = useReactFlow();
   const reconnectOk = useRef(true);
-  const connectStartType = useRef<'source' | 'target' | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [newParentId, setNewParentId] = useState<string | null>(null);
   const [editNodeId, setEditNodeId] = useState<string | null>(null);
@@ -160,10 +154,7 @@ export default function Designer() {
   const onConnect = useCallback((connection: Connection) => {
     const current = store.getState().currentFlow();
     if (!current) return;
-    // Cards have a source and a target handle at the same spot. A drag that starts on a target handle is
-    // stored the other way round (source = the node dropped on), so flip the arrow to point where the user dragged.
-    const chosen = store.getState().newEdgeDirection;
-    const direction = connectStartType.current === 'target' ? REVERSED[chosen] : chosen;
+    // Every handle can start or end an edge, so the node the drag started on is the source and the node it ended on is the target.
     void api.createEdge({
       flowId: current.id,
       source: connection.source,
@@ -171,7 +162,7 @@ export default function Designer() {
       sourceHandle: connection.sourceHandle ?? null,
       targetHandle: connection.targetHandle ?? null,
       type: store.getState().newEdgeType,
-      direction,
+      direction: store.getState().newEdgeDirection,
     }).catch((err) => store.getState().setError(errorMessage(err)));
   }, [api, store]);
 
@@ -201,7 +192,7 @@ export default function Designer() {
         onNodesChange={(changes) => store.getState().applyNodeChanges(changes)}
         onEdgesChange={(changes) => store.getState().applyEdgeChanges(changes)}
         onNodeDragStop={(_event, _node, dragged) => void store.getState().persistDrag(dragged)}
-        onConnectStart={(_event, params) => { connectStartType.current = params.handleType; }}
+        connectionMode={ConnectionMode.Loose}
         onConnect={onConnect}
         onReconnectStart={() => { reconnectOk.current = false; }}
         onReconnect={onReconnect}
@@ -277,7 +268,10 @@ export default function Designer() {
                 ) : selectedNode ? (
                   <div>
                     <p className="panel-muted">Node {selectedNode.id.slice(0, 8)}</p>
-                    <p>Type: {getNodeType(selectedNode.type ?? '')?.name ?? selectedNode.type}</p>
+                    <p>
+                      <KindIcon kind={selectedNode.data.kind} className="me-1" /> {getNodeKind(selectedNode.data.kind)?.name ?? selectedNode.data.kind}
+                      <span className="panel-muted"> · {getNodeTemplate(selectedNode.data.template)?.name ?? selectedNode.data.template}</span>
+                    </p>
                     <button type="button" className="island-btn filled danger" onClick={() => void deleteElements({ nodes: [{ id: selectedNode.id }] })}>
                       <i className="bi bi-trash" aria-hidden="true"></i> Delete node
                     </button>

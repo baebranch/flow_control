@@ -14,9 +14,9 @@ const PROJECT = 'Order Fulfilment';
 
 test.afterEach(() => cleanup());
 
-const RIGHT_TO_LEFT = { from: 'f', to: 'e' }; // right side of the source to the left side of the target
-const LEFT_SIDE = { from: 'g', to: 'h' }; // left side of the source to the right side of the target
-const DOWN = { from: 'b', to: 'a' }; // bottom of the source to the top of the target
+const RIGHT_TO_LEFT = { from: 'r', to: 'l' }; // right side of the source to the left side of the target
+const LEFT_SIDE = { from: 'l', to: 'r' }; // left side of the source to the right side of the target
+const DOWN = { from: 'b', to: 't' }; // bottom of the source to the top of the target
 
 function buildDemo(dir: string): string {
   const pm = new ProjectManager(dir);

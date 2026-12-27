@@ -181,12 +181,17 @@ describe('MCP over HTTP', () => {
         expect(json(await call('list_projects')).open).toHaveLength(1);
 
         const types = json(await call('list_node_types'));
-        expect(types.nodeTypes.map((t: { type: string }) => t.type)).toContain('card');
+        expect(types.nodeKinds.map((k: { kind: string }) => k.kind)).toEqual(['process', 'decision', 'input', 'output', 'resource', 'start', 'stop']);
+        expect(types.nodeTemplates.map((t: { template: string }) => t.template)).toEqual(['card', 'compact']);
+        expect(types.handles.ids).toEqual(['t', 'r', 'b', 'l']);
 
-        const a = json(await call('create_node', { type: 'card', data: { title: 'API', body: 'gateway' }, x: 0, y: 0 }));
+        const a = json(await call('create_node', { kind: 'decision', data: { title: 'API', body: 'gateway' }, x: 0, y: 0 }));
+        expect(a).toMatchObject({ kind: 'decision', template: 'card', sections: { header: true, body: true, subflow: false } });
+        // The deprecated "type" argument still works.
         const b = json(await call('create_node', { type: 'card', data: { title: 'DB' }, x: 0, y: 200 }));
+        expect(b).toMatchObject({ kind: 'process', template: 'card' });
         const edge = json(await call('connect_nodes', { source: a.id, target: b.id, label: 'reads' }));
-        expect(edge).toMatchObject({ source: a.id, target: b.id, label: 'reads', sourceHandle: 'b', targetHandle: 'a' });
+        expect(edge).toMatchObject({ source: a.id, target: b.id, label: 'reads', sourceHandle: 'b', targetHandle: 't' });
 
         json(await call('update_node', { nodeId: a.id, data: { title: 'API v2' } }));
         json(await call('move_node', { nodeId: b.id, x: 50, y: 300 }));
